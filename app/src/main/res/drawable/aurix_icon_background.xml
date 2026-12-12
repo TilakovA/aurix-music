@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep glow backdrop: teal-tinted core fading to near-black edges -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="36"
+                android:gradientRadius="86"
+                android:startColor="#1B3C4D"
+                android:centerColor="#0A1120"
+                android:endColor="#04060B" />
+        </aapt:attr>
+    </path>
+</vector>
