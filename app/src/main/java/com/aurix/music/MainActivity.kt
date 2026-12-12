@@ -62,6 +62,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) loadTracks() }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connectController()
@@ -69,7 +73,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestNotificationPermission()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -79,10 +83,6 @@ class MainActivity : ComponentActivity() {
                 AurixApp(tracks = tracks, controller = mediaController)
             }
         }
-    }
-
-    private val requestNotificationPermission by lazy {
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     }
 
     private fun connectController() {
