@@ -11,6 +11,9 @@ data class AudioTrack(
     val uri: Uri,
     val albumId: Long
 ) {
-    val artworkUri: Uri
-        get() = Uri.parse("content://media/external/audio/albumart/$albumId")
+    // albumId <= 0 means MediaStore has no album association for this track,
+    // so there is no artwork row to query — return null instead of a URI
+    // that is guaranteed to fail on every open attempt.
+    val artworkUri: Uri?
+        get() = if (albumId > 0) Uri.parse("content://media/external/audio/albumart/$albumId") else null
 }

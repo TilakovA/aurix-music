@@ -1,16 +1,35 @@
 package com.aurix.music
 
+import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.SessionCommand
+import androidx.media3.common.SessionResult
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
-/** Single playback engine. MediaSession exposes playback to Android's media notification and lock screen. */
+private const val ACTION_TOGGLE_SHUFFLE = "com.aurix.music.TOGGLE_SHUFFLE"
+private const val ACTION_CYCLE_REPEAT = "com.aurix.music.CYCLE_REPEAT"
+
+/**
+ * Single playback engine. MediaSession exposes playback to Android's media
+ * notification and lock screen, plus two custom buttons (shuffle, repeat)
+ * since the platform's default transport controls only cover play/pause/
+ * skip — those aren't standard session commands.
+ */
 class MusicPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+
+    private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    private val repeatCommand = SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY)
 
     override fun onCreate() {
         super.onCreate()
@@ -26,12 +45,88 @@ class MusicPlaybackService : MediaSessionService() {
             shuffleModeEnabled = false
         }
         player = exoPlayer
-        mediaSession = MediaSession.Builder(this, exoPlayer).build()
+
+        val callback = object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo
+            ): MediaSession.ConnectionResult {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                    .buildUpon()
+                    .add(shuffleCommand)
+                    .add(repeatCommand)
+                    .build()
+                return MediaSession.ConnectionResult.accept(
+                    commands,
+                    MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+                )
+            }
+
+            override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+                updateCustomLayout()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: SessionCommand,
+                args: Bundle
+            ): ListenableFuture<SessionResult> {
+                when (customCommand.customAction) {
+                    ACTION_TOGGLE_SHUFFLE -> exoPlayer.shuffleModeEnabled = !exoPlayer.shuffleModeEnabled
+                    ACTION_CYCLE_REPEAT -> exoPlayer.repeatMode = when (exoPlayer.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }
+                updateCustomLayout()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+        }
+
+        mediaSession = MediaSession.Builder(this, exoPlayer).setCallback(callback).build()
+
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = updateCustomLayout()
+            override fun onRepeatModeChanged(repeatMode: Int) = updateCustomLayout()
+        })
+        updateCustomLayout()
+    }
+
+    /** Rebuilds the two custom notification/lock-screen buttons to reflect current state. */
+    private fun updateCustomLayout() {
+        val session = mediaSession ?: return
+        val p = player ?: return
+
+        val shuffleButton = CommandButton.Builder()
+            .setDisplayName(if (p.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
+            .setIconResId(if (p.shuffleModeEnabled) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle_off)
+            .setSessionCommand(shuffleCommand)
+            .build()
+
+        val repeatIcon = when (p.repeatMode) {
+            Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one
+            Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_on
+            else -> R.drawable.ic_repeat_off
+        }
+        val repeatLabel = when (p.repeatMode) {
+            Player.REPEAT_MODE_ONE -> "Repeat one"
+            Player.REPEAT_MODE_ALL -> "Repeat all"
+            else -> "Repeat off"
+        }
+        val repeatButton = CommandButton.Builder()
+            .setDisplayName(repeatLabel)
+            .setIconResId(repeatIcon)
+            .setSessionCommand(repeatCommand)
+            .build()
+
+        session.setCustomLayout(ImmutableList.of(shuffleButton, repeatButton))
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
-    override fun onTaskRemoved(rootIntent: android.content.Intent?) {
+    override fun onTaskRemoved(rootIntent: Intent?) {
         if (player?.isPlaying != true) stopSelf()
     }
 

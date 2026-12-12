@@ -3,14 +3,18 @@ package com.aurix.music
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,21 +73,49 @@ class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val prefs by lazy { getSharedPreferences("aurix_player", MODE_PRIVATE) }
     private var restorePending = true
+    private var audioPermissionGranted by mutableStateOf(false)
+    // true once the system dialog has been answered at least once with "deny" —
+    // lets us tell a "ask again" denial apart from a permanent one.
+    private var audioPermissionDeniedOnce by mutableStateOf(false)
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) loadTracks()
-        requestNotificationPermission()
+        audioPermissionGranted = granted
+        if (granted) {
+            loadTracks()
+            requestNotificationPermission()
+        } else {
+            audioPermissionDeniedOnce = true
+        }
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun audioReadPermission() =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    /** Requests the audio permission, or — if the user already permanently denied it
+     *  ("don't ask again") — sends them to this app's system settings screen instead,
+     *  since re-launching the system dialog would silently do nothing in that case. */
+    private fun requestAudioAccess() {
+        val permission = audioReadPermission()
+        when {
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED -> {
+                audioPermissionGranted = true
+                loadTracks()
+                requestNotificationPermission()
+            }
+            audioPermissionDeniedOnce && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                )
+            }
+            else -> audioPermission.launch(permission)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connectController()
-        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
-            loadTracks()
-            requestNotificationPermission()
-        } else audioPermission.launch(permission)
+        requestAudioAccess()
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Teal, onBackground = White, onSurface = White)) {
@@ -92,6 +124,8 @@ class MainActivity : ComponentActivity() {
                     controller = mediaController,
                     favorites = loadFavoritesState(),
                     playlists = loadPlaylistsState(),
+                    audioPermissionGranted = audioPermissionGranted,
+                    onRequestAudioAccess = { requestAudioAccess() },
                     onSavePlayback = { savePlayback() },
                     onSaveFavorites = { ids -> saveFavorites(ids) },
                     onSavePlaylist = { name, ids -> savePlaylist(name, ids) },
@@ -100,6 +134,17 @@ class MainActivity : ComponentActivity() {
                     onRescan = { loadTracks() }
                 )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Catches the case where the user granted the permission from system
+        // Settings and is now returning to the app.
+        if (!audioPermissionGranted && ContextCompat.checkSelfPermission(this, audioReadPermission()) == PackageManager.PERMISSION_GRANTED) {
+            audioPermissionGranted = true
+            loadTracks()
+            requestNotificationPermission()
         }
     }
 
@@ -203,7 +248,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AurixApp(
     tracks: List<AudioTrack>, controller: MediaController?, favorites: SnapshotStateList<Long>,
-    playlists: SnapshotStateList<String>, onSavePlayback: () -> Unit, onSaveFavorites: (List<Long>) -> Unit,
+    playlists: SnapshotStateList<String>, audioPermissionGranted: Boolean, onRequestAudioAccess: () -> Unit,
+    onSavePlayback: () -> Unit, onSaveFavorites: (List<Long>) -> Unit,
     onSavePlaylist: (String, Set<Long>) -> Unit, onSavePlaylistNames: (List<String>) -> Unit,
     onLoadPlaylist: (String) -> Set<Long>, onRescan: () -> Unit
 ) {
@@ -274,22 +320,28 @@ private fun AurixApp(
     }
 
     Scaffold(containerColor = Night, bottomBar = {
-        Column {
-            if (currentTrackId != null && page != "player") {
-                MiniPlayer(currentTitle, currentArtist, playing, currentArtwork,
-                    onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
-                    onNext = { controller?.seekToNextMediaItem() })
-            }
-            NavigationBar(containerColor = Color(0xFF0D1421), contentColor = Muted) {
-                listOf("home" to "HOME", "library" to "LIBRARY", "favorites" to "SAVED", "player" to "PLAYER").forEach { (key, label) ->
-                    NavigationBarItem(selected = page == key, onClick = { page = key },
-                        icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
-                        label = { Text(label, fontSize = 9.sp) })
+        if (audioPermissionGranted) {
+            Column {
+                if (currentTrackId != null && page != "player") {
+                    MiniPlayer(currentTitle, currentArtist, playing, currentArtwork,
+                        onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
+                        onNext = { controller?.seekToNextMediaItem() })
+                }
+                NavigationBar(containerColor = Color(0xFF0D1421), contentColor = Muted) {
+                    listOf("home" to "HOME", "library" to "LIBRARY", "favorites" to "SAVED", "player" to "PLAYER").forEach { (key, label) ->
+                        NavigationBarItem(selected = page == key, onClick = { page = key },
+                            icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
+                            label = { Text(label, fontSize = 9.sp) })
+                    }
                 }
             }
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().background(Night).padding(padding)) {
+            if (!audioPermissionGranted) {
+                PermissionScreen(onRequestAudioAccess)
+                return@Column
+            }
             when (page) {
                 "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan, playlists,
                     onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" })
@@ -297,23 +349,19 @@ private fun AurixApp(
                     ::playTrack, favorites, ::toggleFavorite)
                 "playlist" -> {
                     val name = selectedPlaylist
-                    val ids = if (name == null) emptySet() else playlistTracks[name]?.toSet().orEmpty()
-                    val list = tracks.filter { it.id in ids }
-                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                        Spacer(Modifier.height(20.dp)); Text("PLAYLIST", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(name ?: "Playlist", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text("${list.size} saved • Add songs below", color = Muted, fontSize = 12.sp)
-                        LazyColumn { items(tracks, key = { it.id }) { track ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { playTrack(tracks.indexOf(track)) }, { toggleFavorite(track.id) }) }
-                                TextButton(onClick = {
-                                    val state = playlistTracks[name] ?: mutableStateListOf<Long>().also { if (name != null) playlistTracks[name] = it }
-                                    if (track.id in state) state.remove(track.id) else state.add(track.id)
-                                    if (name != null) onSavePlaylist(name, state.toSet())
-                                }) { Text(if (track.id in ids) "REMOVE" else "+ ADD", color = Teal, fontSize = 10.sp) }
-                            }
-                        } }
-                    }
+                    PlaylistScreen(
+                        name = name ?: "Playlist",
+                        allTracks = tracks,
+                        memberIds = if (name == null) emptySet() else playlistTracks[name]?.toSet().orEmpty(),
+                        favorites = favorites,
+                        onPlay = ::playTrack,
+                        onFavorite = ::toggleFavorite,
+                        onToggleMember = { track ->
+                            val state = playlistTracks[name] ?: mutableStateListOf<Long>().also { if (name != null) playlistTracks[name] = it }
+                            if (track.id in state) state.remove(track.id) else state.add(track.id)
+                            if (name != null) onSavePlaylist(name, state.toSet())
+                        }
+                    )
                 }
                 "player" -> PlayerScreen(currentTitle, currentArtist, playing, position, duration, shuffle, repeatMode, currentArtwork,
                     onPlayPause = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
@@ -337,6 +385,30 @@ private fun AurixApp(
                 }
                 showPlaylistDialog = false; playlistName = ""
             }) { Text("Create") } }, dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        AurixMark(Modifier.size(72.dp))
+        Spacer(Modifier.height(24.dp))
+        Text("Access to your music is needed", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Aurix Music reads your device's audio files to build your library. " +
+                "Grant access to see your songs here.",
+            color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onRequestAudioAccess,
+            colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)
+        ) { Text("GRANT ACCESS") }
     }
 }
 
@@ -388,6 +460,50 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         if (playlists.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) } }
         val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
         LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(tracks.indexOf(track)) }, { onFavorite(track.id) }) } }
+    }
+}
+
+@Composable
+private fun PlaylistScreen(
+    name: String, allTracks: List<AudioTrack>, memberIds: Set<Long>, favorites: List<Long>,
+    onPlay: (Int) -> Unit, onFavorite: (Long) -> Unit, onToggleMember: (AudioTrack) -> Unit
+) {
+    var addQuery by remember { mutableStateOf("") }
+    val memberTracks = allTracks.filter { it.id in memberIds }
+    val addCandidates = allTracks.filter {
+        it.id !in memberIds && (addQuery.isBlank() || it.title.contains(addQuery, true) || it.artist.contains(addQuery, true))
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(20.dp)); Text("PLAYLIST", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(name, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("${memberTracks.size} songs in this playlist", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            if (memberTracks.isEmpty()) {
+                item { Text("No songs here yet — add some below.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
+            }
+            items(memberTracks, key = { it.id }) { track ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
+                    TextButton(onClick = { onToggleMember(track) }) { Text("REMOVE", color = Muted, fontSize = 10.sp) }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("ADD SONGS", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = addQuery, onValueChange = { addQuery = it }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search your library…", color = Muted) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White)
+        )
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(addCandidates, key = { it.id }) { track ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
+                    TextButton(onClick = { onToggleMember(track) }) { Text("+ ADD", color = Teal, fontSize = 10.sp) }
+                }
+            }
+        }
     }
 }
 
