@@ -9,7 +9,11 @@ data class AudioTrack(
     val album: String,
     val duration: Long,
     val uri: Uri,
-    val albumId: Long
+    val albumId: Long,
+    // MediaStore's CD/track number column (often encoded as discNumber*1000 + trackNumber).
+    // Used to sort songs within an album the way the album was actually sequenced,
+    // instead of falling back to alphabetical order.
+    val trackNumber: Int = 0
 ) {
     // albumId <= 0 means MediaStore has no album association for this track,
     // so there is no artwork row to query — return null instead of a URI

@@ -21,15 +21,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -46,12 +56,14 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -119,7 +131,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Teal, onBackground = White, onSurface = White)) {
-                AurixApp(
+                NexarApp(
                     tracks = tracks,
                     controller = mediaController,
                     favorites = loadFavoritesState(),
@@ -191,7 +203,8 @@ class MainActivity : ComponentActivity() {
     private fun loadTracks() {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID)
+            MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.TRACK)
         val found = mutableListOf<AudioTrack>()
         contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
@@ -201,13 +214,15 @@ class MainActivity : ComponentActivity() {
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 found += AudioTrack(id,
                     cursor.getString(titleCol)?.takeIf(String::isNotBlank) ?: "Unknown title",
                     cursor.getString(artistCol)?.takeIf(String::isNotBlank) ?: "Unknown artist",
                     cursor.getString(albumCol).orEmpty(), cursor.getLong(durationCol),
-                    ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol))
+                    ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol),
+                    if (trackCol >= 0) cursor.getInt(trackCol) else 0)
             }
         }
         tracks.clear(); tracks.addAll(found)
@@ -246,7 +261,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AurixApp(
+private fun NexarApp(
     tracks: List<AudioTrack>, controller: MediaController?, favorites: SnapshotStateList<Long>,
     playlists: SnapshotStateList<String>, audioPermissionGranted: Boolean, onRequestAudioAccess: () -> Unit,
     onSavePlayback: () -> Unit, onSaveFavorites: (List<Long>) -> Unit,
@@ -260,6 +275,7 @@ private fun AurixApp(
     var currentArtist by remember { mutableStateOf("") }
     var currentTrackId by remember { mutableStateOf<Long?>(null) }
     var currentArtwork by remember { mutableStateOf<android.net.Uri?>(null) }
+    var currentIndex by remember { mutableIntStateOf(-1) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var shuffle by remember { mutableStateOf(false) }
@@ -269,6 +285,28 @@ private fun AurixApp(
     val playlistTracks = remember { mutableStateMapOf<String, SnapshotStateList<Long>>() }
     LaunchedEffect(playlists.toList(), tracks.size) { playlists.forEach { name -> if (playlistTracks[name] == null) playlistTracks[name] = mutableStateListOf<Long>().also { it.addAll(onLoadPlaylist(name)) } } }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbum by remember { mutableStateOf<String?>(null) }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
+    val queueItems = remember { mutableStateListOf<MediaItem>() }
+
+    // Sleep timer: purely client-side (same lightweight pattern already used for
+    // position polling below). endAt resets the effect, null cancels it.
+    var sleepTimerEndAt by remember { mutableStateOf<Long?>(null) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var sleepRemainingMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(sleepTimerEndAt) {
+        val endAt = sleepTimerEndAt ?: return@LaunchedEffect
+        while (true) {
+            val remaining = endAt - System.currentTimeMillis()
+            if (remaining <= 0) {
+                controller?.pause()
+                sleepTimerEndAt = null
+                break
+            }
+            sleepRemainingMs = remaining
+            delay(1000)
+        }
+    }
 
     fun toggleFavorite(trackId: Long) {
         if (favorites.contains(trackId)) favorites.remove(trackId) else favorites.add(trackId)
@@ -276,16 +314,22 @@ private fun AurixApp(
     }
     DisposableEffect(controller) {
         if (controller == null) return@DisposableEffect onDispose { }
+        fun syncQueue() {
+            queueItems.clear()
+            for (i in 0 until controller.mediaItemCount) queueItems.add(controller.getMediaItemAt(i))
+        }
         fun sync() {
             playing = controller.isPlaying
             currentTitle = controller.mediaMetadata.title?.toString().orEmpty()
             currentArtist = controller.mediaMetadata.artist?.toString().orEmpty()
             currentTrackId = controller.currentMediaItem?.mediaId?.toLongOrNull()
             currentArtwork = controller.mediaMetadata.artworkUri
+            currentIndex = controller.currentMediaItemIndex
             position = controller.currentPosition.coerceAtLeast(0L)
             duration = controller.duration.takeIf { it > 0 } ?: 0L
             shuffle = controller.shuffleModeEnabled
             repeatMode = controller.repeatMode
+            syncQueue()
         }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
@@ -294,6 +338,7 @@ private fun AurixApp(
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = sync()
             override fun onRepeatModeChanged(repeatModeValue: Int) = sync()
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = sync()
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) = sync()
         }
         controller.addListener(listener); sync()
         onDispose { controller.removeListener(listener) }
@@ -308,10 +353,10 @@ private fun AurixApp(
         }
     }
 
-    fun playTrack(index: Int) {
+    fun playTrack(queue: List<AudioTrack>, index: Int) {
         val c = controller ?: return
-        if (index !in tracks.indices) return
-        c.setMediaItems(tracks.map { track ->
+        if (index !in queue.indices) return
+        c.setMediaItems(queue.map { track ->
             MediaItem.Builder().setMediaId(track.id.toString()).setUri(track.uri)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
                     .setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build()).build()
@@ -344,8 +389,9 @@ private fun AurixApp(
             }
             when (page) {
                 "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan, playlists,
-                    onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" })
-                "favorites" -> TrackCollection("FAVORITES", "Your saved songs", tracks.filter { favorites.contains(it.id) }, tracks,
+                    onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" },
+                    onOpenAlbum = { selectedAlbum = it; page = "album" }, onOpenArtist = { selectedArtist = it; page = "artist" })
+                "favorites" -> TrackCollection("FAVORITES", "Your saved songs", tracks.filter { favorites.contains(it.id) },
                     ::playTrack, favorites, ::toggleFavorite)
                 "playlist" -> {
                     val name = selectedPlaylist
@@ -363,13 +409,35 @@ private fun AurixApp(
                         }
                     )
                 }
+                "album" -> {
+                    val albumName = selectedAlbum ?: ""
+                    val albumTracks = tracks.filter { it.album == albumName }.sortedWith(compareBy({ it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }, { it.title }))
+                    TrackCollection("ALBUM", albumName.ifBlank { "Unknown album" }, albumTracks, ::playTrack, favorites, ::toggleFavorite)
+                }
+                "artist" -> {
+                    val artistName = selectedArtist ?: ""
+                    val artistTracks = tracks.filter { it.artist == artistName }.sortedBy { it.title }
+                    TrackCollection("ARTIST", artistName.ifBlank { "Unknown artist" }, artistTracks, ::playTrack, favorites, ::toggleFavorite)
+                }
+                "queue" -> QueueScreen(
+                    items = queueItems, currentIndex = currentIndex,
+                    onJumpTo = { i -> controller?.seekTo(i, 0L); controller?.play() },
+                    onMove = { from, to -> controller?.moveMediaItem(from, to) },
+                    onRemove = { i -> controller?.removeMediaItem(i) },
+                    onBack = { page = "player" }
+                )
                 "player" -> PlayerScreen(currentTitle, currentArtist, playing, position, duration, shuffle, repeatMode, currentArtwork,
+                    queueSize = queueItems.size,
+                    sleepActive = sleepTimerEndAt != null, sleepRemainingMs = sleepRemainingMs,
                     onPlayPause = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
                     onPrevious = { controller?.seekToPreviousMediaItem() }, onNext = { controller?.seekToNextMediaItem() },
                     onShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                     onRepeat = { controller?.let { it.repeatMode = when (it.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } } },
-                    onSeek = { controller?.seekTo(it) })
-                else -> HomeScreen(tracks, currentTitle, playing, currentArtwork, ::playTrack, onOpenLibrary = { page = "library" },
+                    onSeek = { controller?.seekTo(it) },
+                    onOpenQueue = { page = "queue" },
+                    onOpenSleepTimer = { showSleepTimerDialog = true }
+                )
+                else -> HomeScreen(tracks, currentArtwork, ::playTrack, onOpenLibrary = { page = "library" },
                     favoritesCount = favorites.size)
             }
         }
@@ -386,6 +454,30 @@ private fun AurixApp(
                 showPlaylistDialog = false; playlistName = ""
             }) { Text("Create") } }, dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text("Cancel") } })
     }
+    if (showSleepTimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepTimerDialog = false },
+            title = { Text("Sleep timer") },
+            text = {
+                Column {
+                    if (sleepTimerEndAt != null) {
+                        Text("Pausing in ${formatTime(sleepRemainingMs)}", color = Teal, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    listOf(15, 30, 45, 60).forEach { minutes ->
+                        TextButton(onClick = {
+                            sleepTimerEndAt = System.currentTimeMillis() + minutes * 60_000L
+                            showSleepTimerDialog = false
+                        }) { Text("$minutes minutes") }
+                    }
+                    if (sleepTimerEndAt != null) {
+                        TextButton(onClick = { sleepTimerEndAt = null; showSleepTimerDialog = false }) { Text("Turn off timer", color = Color(0xFFE57373)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") } }
+        )
+    }
 }
 
 @Composable
@@ -395,14 +487,14 @@ private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        AurixMark(Modifier.size(72.dp))
+        NexarMark(Modifier.size(72.dp))
         Spacer(Modifier.height(24.dp))
-        Text("Access to your music is needed", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("Access to your music is needed", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
         Text(
-            "Aurix Music reads your device's audio files to build your library. " +
+            "Nexar Music reads your device's audio files to build your library. " +
                 "Grant access to see your songs here.",
-            color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
         Button(
@@ -413,11 +505,11 @@ private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(tracks: List<AudioTrack>, title: String, playing: Boolean, art: android.net.Uri?, onPlay: (Int) -> Unit,
+private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: (List<AudioTrack>, Int) -> Unit,
                        onOpenLibrary: () -> Unit, favoritesCount: Int) {
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) { AurixMark(Modifier.size(40.dp)); Spacer(Modifier.width(10.dp)); Text("Aurix Music", color = Teal, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
+        Row(verticalAlignment = Alignment.CenterVertically) { NexarMark(Modifier.size(40.dp)); Spacer(Modifier.width(10.dp)); Text("Nexar Music", color = Teal, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
         Spacer(Modifier.height(22.dp))
         Text("Feel every beat.", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("Your music. Your space.", color = Muted, fontSize = 13.sp)
@@ -428,7 +520,7 @@ private fun HomeScreen(tracks: List<AudioTrack>, title: String, playing: Boolean
                 Text("${tracks.size} songs", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("$favoritesCount favorites saved", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { if (tracks.isNotEmpty()) onPlay(0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text("PLAY ALL") }
+                Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text("PLAY ALL") }
             }
             AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp))
         }
@@ -437,14 +529,19 @@ private fun HomeScreen(tracks: List<AudioTrack>, title: String, playing: Boolean
             Text("Recently added", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = onOpenLibrary) { Text("VIEW ALL", color = Teal) }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) { items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks.indexOf(track)) }, {}) } }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) { items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) } }
     }
 }
 
+private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
+
 @Composable
-private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (String) -> Unit, onPlay: (Int) -> Unit,
+private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (String) -> Unit, onPlay: (List<AudioTrack>, Int) -> Unit,
                           favorites: List<Long>, onFavorite: (Long) -> Unit, onRescan: () -> Unit, playlists: List<String>,
-                          onCreatePlaylist: () -> Unit, onOpenPlaylist: (String) -> Unit) {
+                          onCreatePlaylist: () -> Unit, onOpenPlaylist: (String) -> Unit,
+                          onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
+    var tab by remember { mutableStateOf(LibraryTab.SONGS) }
+    val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -453,20 +550,54 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         }
         OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search songs, artists, albums…", color = Muted) },
             singleLine = true, shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${tracks.size} songs", color = Muted, fontSize = 12.sp)
-            TextButton(onClick = onCreatePlaylist) { Text("+ PLAYLIST", color = Teal) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+            listOf(LibraryTab.SONGS to "Songs", LibraryTab.ALBUMS to "Albums", LibraryTab.ARTISTS to "Artists").forEach { (t, label) ->
+                FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(label) })
+            }
         }
-        if (playlists.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) } }
-        val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
-        LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(tracks.indexOf(track)) }, { onFavorite(track.id) }) } }
+        if (tab == LibraryTab.SONGS) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("${filtered.size} songs", color = Muted, fontSize = 12.sp)
+                TextButton(onClick = onCreatePlaylist) { Text("+ PLAYLIST", color = Teal) }
+            }
+            if (playlists.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) } }
+            LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(filtered, filtered.indexOf(track)) }, { onFavorite(track.id) }) } }
+        } else if (tab == LibraryTab.ALBUMS) {
+            val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
+                .map { (name, list) -> Triple(name, list.first().artist, list.firstOrNull { t -> t.artworkUri != null }?.artworkUri ?: list.first().artworkUri) }
+                .sortedBy { it.first }
+            LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                gridItems(albums, key = { it.first }) { (name, artist, art) ->
+                    Column(Modifier.clickable { onOpenAlbum(name) }) {
+                        AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f))
+                        Spacer(Modifier.height(6.dp))
+                        Text(name, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
+                        Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        } else {
+            val artists = filtered.filter { it.artist.isNotBlank() }.groupBy { it.artist }
+                .map { (name, list) -> name to list.size }.sortedBy { it.first }
+            LazyColumn {
+                items(artists, key = { it.first }) { (name, count) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpenArtist(name) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1C6C70), Color(0xFF41336F)))), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Person, null, tint = White)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(name, color = White, fontWeight = FontWeight.SemiBold); Text("$count songs", color = Muted, fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun PlaylistScreen(
     name: String, allTracks: List<AudioTrack>, memberIds: Set<Long>, favorites: List<Long>,
-    onPlay: (Int) -> Unit, onFavorite: (Long) -> Unit, onToggleMember: (AudioTrack) -> Unit
+    onPlay: (List<AudioTrack>, Int) -> Unit, onFavorite: (Long) -> Unit, onToggleMember: (AudioTrack) -> Unit
 ) {
     var addQuery by remember { mutableStateOf("") }
     val memberTracks = allTracks.filter { it.id in memberIds }
@@ -484,7 +615,7 @@ private fun PlaylistScreen(
             }
             items(memberTracks, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
+                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(memberTracks, memberTracks.indexOf(track)) }, { onFavorite(track.id) }) }
                     TextButton(onClick = { onToggleMember(track) }) { Text("REMOVE", color = Muted, fontSize = 10.sp) }
                 }
             }
@@ -499,7 +630,7 @@ private fun PlaylistScreen(
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(addCandidates, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
+                    Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks, allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
                     TextButton(onClick = { onToggleMember(track) }) { Text("+ ADD", color = Teal, fontSize = 10.sp) }
                 }
             }
@@ -508,13 +639,54 @@ private fun PlaylistScreen(
 }
 
 @Composable
-private fun TrackCollection(kicker: String, heading: String, list: List<AudioTrack>, all: List<AudioTrack>, onPlay: (Int) -> Unit,
+private fun QueueScreen(
+    items: List<MediaItem>, currentIndex: Int,
+    onJumpTo: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Back to player", tint = White) }
+            Column { Text("UP NEXT", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Queue", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        }
+        Text("${items.size} songs queued", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 48.dp))
+        Spacer(Modifier.height(8.dp))
+        if (items.isEmpty()) {
+            Text("Nothing queued yet.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        }
+        LazyColumn {
+            itemsIndexed(items) { index, item ->
+                val playingNow = index == currentIndex
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (playingNow) Panel else Color.Transparent)
+                        .clickable { onJumpTo(index) }
+                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AlbumArt(item.mediaMetadata.artworkUri, Modifier.size(44.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(item.mediaMetadata.title?.toString().orEmpty(), color = if (playingNow) Teal else White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(item.mediaMetadata.artist?.toString().orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1)
+                    }
+                    IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, "Move up", tint = if (index > 0) White else Muted.copy(alpha = 0.3f)) }
+                    IconButton(onClick = { if (index < items.lastIndex) onMove(index, index + 1) }, enabled = index < items.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Move down", tint = if (index < items.lastIndex) White else Muted.copy(alpha = 0.3f)) }
+                    IconButton(onClick = { onRemove(index) }) { Icon(Icons.Default.Close, "Remove from queue", tint = Muted) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackCollection(kicker: String, heading: String, list: List<AudioTrack>, onPlay: (List<AudioTrack>, Int) -> Unit,
                             favorites: List<Long>, onFavorite: (Long) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(24.dp)); Text(kicker, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(heading, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("${list.size} songs", color = Muted, fontSize = 12.sp)
-        LazyColumn { items(list, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(all.indexOf(track)) }, { onFavorite(track.id) }) } }
+        LazyColumn { items(list, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(list, list.indexOf(track)) }, { onFavorite(track.id) }) } }
     }
 }
 
@@ -541,13 +713,25 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: and
 
 @Composable
 private fun PlayerScreen(title: String, artist: String, playing: Boolean, position: Long, duration: Long, shuffle: Boolean, repeatMode: Int,
-                         art: android.net.Uri?, onPlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
-                         onShuffle: () -> Unit, onRepeat: () -> Unit, onSeek: (Long) -> Unit) {
+                         art: android.net.Uri?, queueSize: Int, sleepActive: Boolean, sleepRemainingMs: Long,
+                         onPlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+                         onShuffle: () -> Unit, onRepeat: () -> Unit, onSeek: (Long) -> Unit,
+                         onOpenQueue: () -> Unit, onOpenSleepTimer: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }; var dragPosition by remember { mutableFloatStateOf(0f) }
     Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(20.dp)); Text("NOW PLAYING", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text("Your sound, your space", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("NOW PLAYING", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Your sound, your space", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Box {
+                IconButton(onClick = onOpenSleepTimer) { Icon(Icons.Default.Bedtime, "Sleep timer", tint = if (sleepActive) Teal else Muted) }
+            }
+            IconButton(onClick = onOpenQueue) { Icon(Icons.Default.QueueMusic, "Queue ($queueSize)", tint = Muted) }
+        }
+        if (sleepActive) Text("Sleep in ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
+        Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
         Spacer(Modifier.height(22.dp)); Text(title.ifBlank { "Choose a song" }, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(artist.ifBlank { "Your local music library" }, color = Muted, fontSize = 13.sp, maxLines = 1)
         Spacer(Modifier.height(18.dp))
@@ -589,11 +773,18 @@ private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
 private fun formatTime(ms: Long): String { val total = (ms.coerceAtLeast(0L) / 1000L).toInt(); return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60) }
 
 @Composable
-private fun AurixMark(modifier: Modifier = Modifier) {
+private fun NexarMark(modifier: Modifier = Modifier) {
     Box(modifier.clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF214B58), Color(0xFF11192B)))), contentAlignment = Alignment.Center) {
-        Text("A", color = Teal, fontSize = 64.sp, fontWeight = FontWeight.Black)
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(9, 17, 25, 17, 9).forEach { h -> Box(Modifier.width(3.dp).height(h.dp).clip(CircleShape).background(White.copy(alpha = .8f))) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(0.35f, 0.65f, 1f, 0.65f, 0.35f).forEach { factor ->
+                Box(
+                    Modifier
+                        .width(6.dp)
+                        .fillMaxHeight(factor * 0.6f)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Teal)
+                )
+            }
         }
     }
 }
