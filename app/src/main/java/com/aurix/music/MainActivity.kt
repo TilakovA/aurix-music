@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
     private var audioPermissionDeniedOnce by mutableStateOf(false)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
 
-    private fun setThemeMode(mode: ThemeMode) {
+    private fun applyThemeMode(mode: ThemeMode) {
         themeMode = mode
         prefs.edit().putString("theme_mode", mode.name).apply()
     }
@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
                         onLoadPlaylist = { name -> prefs.getStringSet("playlist_$name", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet() },
                         onRescan = { loadTracks() },
                         themeMode = themeMode,
-                        onThemeModeChange = { setThemeMode(it) }
+                        onThemeModeChange = { applyThemeMode(it) }
                     )
                 }
             }
