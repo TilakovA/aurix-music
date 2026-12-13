@@ -1,4 +1,4 @@
-AURIX MUSIC
+NEXAR MUSIC
 
 A modern Android music player focused on a clean listening experience, reliable playback, and thoughtful controls.
 
@@ -6,7 +6,7 @@ A modern Android music player focused on a clean listening experience, reliable 
 
 Overview
 
-AURIX MUSIC is being built from the ground up for Android using Kotlin and Jetpack Compose. The goal is to provide a fast, elegant local music player with dependable background playback and useful playback controls.
+NEXAR MUSIC is being built from the ground up for Android using Kotlin and Jetpack Compose. The goal is to provide a fast, elegant local music player with dependable background playback and useful playback controls.
 
 Planned features
 
@@ -46,7 +46,7 @@ Development principles
 
 Contributing
 
-This repository is currently maintained as the AURIX MUSIC project. Suggestions and bug reports are welcome through GitHub Issues.
+This repository is currently maintained as the NEXAR MUSIC project. Suggestions and bug reports are welcome through GitHub Issues.
 
 License
 
