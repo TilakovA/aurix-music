@@ -18,6 +18,7 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,10 +43,14 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -73,11 +78,42 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.ExecutionException
 
-private val Night = Color(0xFF070B14)
-private val Panel = Color(0xFF141C2B)
-private val Teal = Color(0xFF55E5CE)
-private val Muted = Color(0xFF91A0BA)
-private val White = Color(0xFFF4F7FF)
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** One place holding every color the UI uses, so switching day/night mode
+ *  re-themes the whole app instead of just the system chrome. */
+private data class AppPalette(
+    val background: Color, val panel: Color, val accent: Color, val muted: Color,
+    val onBackground: Color, val navBar: Color, val miniPlayerBg: Color,
+    val heroStart: Color, val heroEnd: Color, val isDark: Boolean
+)
+
+private val DarkPalette = AppPalette(
+    background = Color(0xFF070B14), panel = Color(0xFF141C2B), accent = Color(0xFF55E5CE),
+    muted = Color(0xFF91A0BA), onBackground = Color(0xFFF4F7FF), navBar = Color(0xFF0D1421),
+    miniPlayerBg = Color(0xFF182333), heroStart = Color(0xFF173B48), heroEnd = Color(0xFF25264A),
+    isDark = true
+)
+private val LightPalette = AppPalette(
+    background = Color(0xFFF6F8FC), panel = Color(0xFFE7ECF4), accent = Color(0xFF0E9C86),
+    muted = Color(0xFF5C6B82), onBackground = Color(0xFF10131C), navBar = Color(0xFFFFFFFF),
+    miniPlayerBg = Color(0xFFEAF0F7), heroStart = Color(0xFFBFEAEA), heroEnd = Color(0xFFD9D6F2),
+    isDark = false
+)
+private val LocalPalette = staticCompositionLocalOf { DarkPalette }
+
+// Existing code throughout this file references these five names directly;
+// giving them @Composable getters that read the current palette means every
+// call site re-themes automatically without needing to be touched.
+private val Night: Color @Composable get() = LocalPalette.current.background
+private val Panel: Color @Composable get() = LocalPalette.current.panel
+private val Teal: Color @Composable get() = LocalPalette.current.accent
+private val Muted: Color @Composable get() = LocalPalette.current.muted
+private val White: Color @Composable get() = LocalPalette.current.onBackground
+private val NavBarBg: Color @Composable get() = LocalPalette.current.navBar
+private val MiniPlayerBg: Color @Composable get() = LocalPalette.current.miniPlayerBg
+private val HeroStart: Color @Composable get() = LocalPalette.current.heroStart
+private val HeroEnd: Color @Composable get() = LocalPalette.current.heroEnd
 
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<AudioTrack>()
@@ -89,6 +125,12 @@ class MainActivity : ComponentActivity() {
     // true once the system dialog has been answered at least once with "deny" —
     // lets us tell a "ask again" denial apart from a permanent one.
     private var audioPermissionDeniedOnce by mutableStateOf(false)
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+
+    private fun setThemeMode(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString("theme_mode", mode.name).apply()
+    }
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         audioPermissionGranted = granted
@@ -128,23 +170,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         connectController()
         requestAudioAccess()
+        themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.SYSTEM.name)!!) }.getOrDefault(ThemeMode.SYSTEM)
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Teal, onBackground = White, onSurface = White)) {
-                NexarApp(
-                    tracks = tracks,
-                    controller = mediaController,
-                    favorites = loadFavoritesState(),
-                    playlists = loadPlaylistsState(),
-                    audioPermissionGranted = audioPermissionGranted,
-                    onRequestAudioAccess = { requestAudioAccess() },
-                    onSavePlayback = { savePlayback() },
-                    onSaveFavorites = { ids -> saveFavorites(ids) },
-                    onSavePlaylist = { name, ids -> savePlaylist(name, ids) },
-                    onSavePlaylistNames = { names -> savePlaylistNames(names) },
-                    onLoadPlaylist = { name -> prefs.getStringSet("playlist_$name", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet() },
-                    onRescan = { loadTracks() }
-                )
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (themeMode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.SYSTEM -> systemDark }
+            val palette = if (isDark) DarkPalette else LightPalette
+            val colorScheme = if (isDark) {
+                darkColorScheme(background = palette.background, surface = palette.panel, primary = palette.accent, onBackground = palette.onBackground, onSurface = palette.onBackground)
+            } else {
+                lightColorScheme(background = palette.background, surface = palette.panel, primary = palette.accent, onBackground = palette.onBackground, onSurface = palette.onBackground)
+            }
+            MaterialTheme(colorScheme = colorScheme) {
+                CompositionLocalProvider(LocalPalette provides palette) {
+                    NexarApp(
+                        tracks = tracks,
+                        controller = mediaController,
+                        favorites = loadFavoritesState(),
+                        playlists = loadPlaylistsState(),
+                        audioPermissionGranted = audioPermissionGranted,
+                        onRequestAudioAccess = { requestAudioAccess() },
+                        onSavePlayback = { savePlayback() },
+                        onSaveFavorites = { ids -> saveFavorites(ids) },
+                        onSavePlaylist = { name, ids -> savePlaylist(name, ids) },
+                        onSavePlaylistNames = { names -> savePlaylistNames(names) },
+                        onLoadPlaylist = { name -> prefs.getStringSet("playlist_$name", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet() },
+                        onRescan = { loadTracks() },
+                        themeMode = themeMode,
+                        onThemeModeChange = { setThemeMode(it) }
+                    )
+                }
             }
         }
     }
@@ -266,7 +321,8 @@ private fun NexarApp(
     playlists: SnapshotStateList<String>, audioPermissionGranted: Boolean, onRequestAudioAccess: () -> Unit,
     onSavePlayback: () -> Unit, onSaveFavorites: (List<Long>) -> Unit,
     onSavePlaylist: (String, Set<Long>) -> Unit, onSavePlaylistNames: (List<String>) -> Unit,
-    onLoadPlaylist: (String) -> Set<Long>, onRescan: () -> Unit
+    onLoadPlaylist: (String) -> Set<Long>, onRescan: () -> Unit,
+    themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit
 ) {
     var page by remember { mutableStateOf("home") }
     var query by remember { mutableStateOf("") }
@@ -372,7 +428,7 @@ private fun NexarApp(
                         onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
                         onNext = { controller?.seekToNextMediaItem() })
                 }
-                NavigationBar(containerColor = Color(0xFF0D1421), contentColor = Muted) {
+                NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
                     listOf("home" to "HOME", "library" to "LIBRARY", "favorites" to "SAVED", "player" to "PLAYER").forEach { (key, label) ->
                         NavigationBarItem(selected = page == key, onClick = { page = key },
                             icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
@@ -419,6 +475,7 @@ private fun NexarApp(
                     val artistTracks = tracks.filter { it.artist == artistName }.sortedBy { it.title }
                     TrackCollection("ARTIST", artistName.ifBlank { "Unknown artist" }, artistTracks, ::playTrack, favorites, ::toggleFavorite)
                 }
+                "settings" -> SettingsScreen(themeMode = themeMode, onThemeModeChange = onThemeModeChange, onBack = { page = "home" })
                 "queue" -> QueueScreen(
                     items = queueItems, currentIndex = currentIndex,
                     onJumpTo = { i -> controller?.seekTo(i, 0L); controller?.play() },
@@ -438,7 +495,7 @@ private fun NexarApp(
                     onOpenSleepTimer = { showSleepTimerDialog = true }
                 )
                 else -> HomeScreen(tracks, currentArtwork, ::playTrack, onOpenLibrary = { page = "library" },
-                    favoritesCount = favorites.size)
+                    favoritesCount = favorites.size, onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
             }
         }
     }
@@ -506,15 +563,27 @@ private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
 
 @Composable
 private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: (List<AudioTrack>, Int) -> Unit,
-                       onOpenLibrary: () -> Unit, favoritesCount: Int) {
+                       onOpenLibrary: () -> Unit, favoritesCount: Int,
+                       onOpenSettings: () -> Unit, onThemeModeChange: (ThemeMode) -> Unit) {
+    val isDark = LocalPalette.current.isDark
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) { NexarMark(Modifier.size(40.dp)); Spacer(Modifier.width(10.dp)); Text("Nexar Music", color = Teal, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NexarMark(Modifier.size(40.dp)); Spacer(Modifier.width(10.dp))
+            Text("Nexar Music", color = Teal, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { onThemeModeChange(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK) }) {
+                Icon(if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode, contentDescription = "Toggle theme", tint = Muted)
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Muted)
+            }
+        }
         Spacer(Modifier.height(22.dp))
         Text("Feel every beat.", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("Your music. Your space.", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(22.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF173B48), Color(0xFF25264A)))).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(HeroStart, HeroEnd))).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("YOUR LOCAL LIBRARY", color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("${tracks.size} songs", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
@@ -639,6 +708,46 @@ private fun PlaylistScreen(
 }
 
 @Composable
+private fun SettingsScreen(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White) }
+            Spacer(Modifier.width(6.dp))
+            Text("Settings", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(26.dp))
+        Text("APPEARANCE", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
+            val options = listOf(
+                Triple(ThemeMode.SYSTEM, "System default", "Follows your device setting"),
+                Triple(ThemeMode.LIGHT, "Light", "Always use the light theme"),
+                Triple(ThemeMode.DARK, "Dark", "Always use the dark theme")
+            )
+            options.forEachIndexed { index, (mode, label, desc) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onThemeModeChange(mode) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = themeMode == mode,
+                        onClick = { onThemeModeChange(mode) },
+                        colors = RadioButtonDefaults.colors(selectedColor = Teal, unselectedColor = Muted)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(label, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(desc, color = Muted, fontSize = 12.sp)
+                    }
+                }
+                if (index != options.lastIndex) Divider(color = Night, thickness = 1.dp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun QueueScreen(
     items: List<MediaItem>, currentIndex: Int,
     onJumpTo: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onBack: () -> Unit
@@ -703,7 +812,7 @@ private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, 
 
 @Composable
 private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color(0xFF182333)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(MiniPlayerBg).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AlbumArt(art, Modifier.size(42.dp)); Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) { Text(title.ifBlank { "Nothing playing" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1) }
         IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Teal) }
