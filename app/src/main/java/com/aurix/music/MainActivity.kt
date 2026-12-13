@@ -15,17 +15,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -444,11 +449,10 @@ private fun NexarApp(
                 return@Column
             }
             when (page) {
-                "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan, playlists,
-                    onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" },
+                "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan,
                     onOpenAlbum = { selectedAlbum = it; page = "album" }, onOpenArtist = { selectedArtist = it; page = "artist" })
-                "favorites" -> TrackCollection("FAVORITES", "Your saved songs", tracks.filter { favorites.contains(it.id) },
-                    ::playTrack, favorites, ::toggleFavorite)
+                "favorites" -> SavedScreen(tracks, favorites, playlists, ::playTrack, ::toggleFavorite,
+                    onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" })
                 "playlist" -> {
                     val name = selectedPlaylist
                     PlaylistScreen(
@@ -566,6 +570,13 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                        onOpenLibrary: () -> Unit, favoritesCount: Int,
                        onOpenSettings: () -> Unit, onThemeModeChange: (ThemeMode) -> Unit) {
     val isDark = LocalPalette.current.isDark
+    val listState = rememberLazyListState()
+    // Collapses the hero card into a slim bar once the list has scrolled past a
+    // small threshold, and expands it back near the top — driven by the list's
+    // own scroll state so it tracks the user's finger instead of a fixed trigger.
+    val collapsed by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -579,26 +590,49 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Muted)
             }
         }
-        Spacer(Modifier.height(22.dp))
-        Text("Feel every beat.", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Your music. Your space.", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(22.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(HeroStart, HeroEnd))).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("YOUR LOCAL LIBRARY", color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text("${tracks.size} songs", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("$favoritesCount favorites saved", color = Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text("PLAY ALL") }
+        Column(Modifier.animateContentSize(animationSpec = tween(260))) {
+            if (!collapsed) {
+                Spacer(Modifier.height(22.dp))
+                Text("Feel every beat.", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Your music. Your space.", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(22.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(HeroStart, HeroEnd))).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("YOUR LOCAL LIBRARY", color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("${tracks.size} songs", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("$favoritesCount favorites saved", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text("PLAY ALL") }
+                    }
+                    AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Brush.linearGradient(listOf(HeroStart, HeroEnd)))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${tracks.size} songs", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("$favoritesCount favorites saved", color = Muted, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }) {
+                        Icon(Icons.Default.PlayArrow, "Play all", tint = Teal)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp))
         }
-        Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Recently added", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = onOpenLibrary) { Text("VIEW ALL", color = Teal) }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) { items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) } }
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
+        }
     }
 }
 
@@ -606,8 +640,7 @@ private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 
 @Composable
 private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (String) -> Unit, onPlay: (List<AudioTrack>, Int) -> Unit,
-                          favorites: List<Long>, onFavorite: (Long) -> Unit, onRescan: () -> Unit, playlists: List<String>,
-                          onCreatePlaylist: () -> Unit, onOpenPlaylist: (String) -> Unit,
+                          favorites: List<Long>, onFavorite: (Long) -> Unit, onRescan: () -> Unit,
                           onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
     var tab by remember { mutableStateOf(LibraryTab.SONGS) }
     val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
@@ -625,11 +658,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
             }
         }
         if (tab == LibraryTab.SONGS) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${filtered.size} songs", color = Muted, fontSize = 12.sp)
-                TextButton(onClick = onCreatePlaylist) { Text("+ PLAYLIST", color = Teal) }
-            }
-            if (playlists.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) } }
+            Text("${filtered.size} songs", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
             LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(filtered, filtered.indexOf(track)) }, { onFavorite(track.id) }) } }
         } else if (tab == LibraryTab.ALBUMS) {
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
@@ -744,6 +773,25 @@ private fun SettingsScreen(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) 
                 if (index != options.lastIndex) Divider(color = Night, thickness = 1.dp)
             }
         }
+        Spacer(Modifier.height(26.dp))
+        Text("ABOUT", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        val context = LocalContext.current
+        val versionLabel = remember {
+            try {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                "Version ${info.versionName}"
+            } catch (_: Exception) { "Version —" }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(versionLabel, color = Muted, fontSize = 12.sp)
+            }
+        }
     }
 }
 
@@ -789,6 +837,42 @@ private fun QueueScreen(
 }
 
 @Composable
+private fun SavedScreen(
+    tracks: List<AudioTrack>, favorites: List<Long>, playlists: List<String>,
+    onPlay: (List<AudioTrack>, Int) -> Unit, onFavorite: (Long) -> Unit,
+    onCreatePlaylist: () -> Unit, onOpenPlaylist: (String) -> Unit
+) {
+    val favoriteTracks = tracks.filter { favorites.contains(it.id) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Text("SAVED", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("Playlists & favorites", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("PLAYLISTS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onCreatePlaylist) { Text("+ PLAYLIST", color = Teal) }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (playlists.isEmpty()) {
+            Text("Hali playlist yo'q. + PLAYLIST tugmasini bosib yangi yarating.", color = Muted, fontSize = 12.sp)
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("FAVORITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("${favoriteTracks.size} songs", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        LazyColumn {
+            items(favoriteTracks, key = { it.id }) { track ->
+                TrackRow(track, track.id in favorites, { onPlay(favoriteTracks, favoriteTracks.indexOf(track)) }, { onFavorite(track.id) })
+            }
+        }
+    }
+}
+
+@Composable
 private fun TrackCollection(kicker: String, heading: String, list: List<AudioTrack>, onPlay: (List<AudioTrack>, Int) -> Unit,
                             favorites: List<Long>, onFavorite: (Long) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -812,11 +896,16 @@ private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, 
 
 @Composable
 private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(MiniPlayerBg).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(art, Modifier.size(42.dp)); Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) { Text(title.ifBlank { "Nothing playing" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1) }
-        IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Teal) }
-        IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = White) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(percent = 50)).background(MiniPlayerBg)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AlbumArt(art, Modifier.size(54.dp).clip(CircleShape)); Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) { Text(title.ifBlank { "Nothing playing" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(artist, color = Muted, fontSize = 12.sp, maxLines = 1) }
+        IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Teal, modifier = Modifier.size(28.dp)) }
+        IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = White, modifier = Modifier.size(26.dp)) }
     }
 }
 
