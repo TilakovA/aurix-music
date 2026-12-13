@@ -1,5 +1,6 @@
 package com.aurix.music
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
@@ -14,6 +15,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.Locale
 
 private const val ACTION_TOGGLE_SHUFFLE = "com.aurix.music.TOGGLE_SHUFFLE"
 private const val ACTION_CYCLE_REPEAT = "com.aurix.music.CYCLE_REPEAT"
@@ -85,7 +87,24 @@ class MusicPlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, exoPlayer).setCallback(callback).build()
+        // Tapping the system media notification / lock-screen controls should
+        // bring the app back to the foreground instead of doing nothing, and
+        // on some OEM skins (Samsung included) a session without a launch
+        // intent is treated as low priority and its notification gets hidden.
+        val openAppIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val sessionActivityPendingIntent = openAppIntent?.let {
+            PendingIntent.getActivity(
+                this, 0, it,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        }
+
+        mediaSession = MediaSession.Builder(this, exoPlayer)
+            .setCallback(callback)
+            .apply { sessionActivityPendingIntent?.let { setSessionActivity(it) } }
+            .build()
 
         exoPlayer.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = updateCustomLayout()
@@ -99,8 +118,15 @@ class MusicPlaybackService : MediaSessionService() {
         val session = mediaSession ?: return
         val p = player ?: return
 
+        val isUzbek = Locale.getDefault().language == "uz"
         val shuffleButton = CommandButton.Builder()
-            .setDisplayName(if (p.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
+            .setDisplayName(
+                if (p.shuffleModeEnabled) {
+                    if (isUzbek) "Aralash yoqilgan" else "Shuffle on"
+                } else {
+                    if (isUzbek) "Aralash o'chiq" else "Shuffle off"
+                }
+            )
             .setIconResId(if (p.shuffleModeEnabled) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle_off)
             .setSessionCommand(shuffleCommand)
             .build()
@@ -111,9 +137,9 @@ class MusicPlaybackService : MediaSessionService() {
             else -> R.drawable.ic_repeat_off
         }
         val repeatLabel = when (p.repeatMode) {
-            Player.REPEAT_MODE_ONE -> "Repeat one"
-            Player.REPEAT_MODE_ALL -> "Repeat all"
-            else -> "Repeat off"
+            Player.REPEAT_MODE_ONE -> if (isUzbek) "Bittasini takrorlash" else "Repeat one"
+            Player.REPEAT_MODE_ALL -> if (isUzbek) "Hammasini takrorlash" else "Repeat all"
+            else -> if (isUzbek) "Takrorlash o'chiq" else "Repeat off"
         }
         val repeatButton = CommandButton.Builder()
             .setDisplayName(repeatLabel)

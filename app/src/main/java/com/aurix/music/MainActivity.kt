@@ -53,8 +53,9 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.NightlightRound
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -120,6 +121,94 @@ private val MiniPlayerBg: Color @Composable get() = LocalPalette.current.miniPla
 private val HeroStart: Color @Composable get() = LocalPalette.current.heroStart
 private val HeroEnd: Color @Composable get() = LocalPalette.current.heroEnd
 
+enum class AppLanguage { SYSTEM, EN, UZ }
+
+/** Every static label the UI shows, so switching language re-labels the
+ *  whole app the same way switching theme re-colors it (see AppPalette). */
+private data class Strings(
+    val navHome: String, val navLibrary: String, val navSaved: String, val navPlayer: String,
+    val feelEveryBeat: String, val yourMusicYourSpace: String, val yourLocalLibrary: String,
+    val songsSuffix: String, val favoritesSavedSuffix: String, val playAll: String,
+    val recentlyAdded: String, val viewAll: String,
+    val yourMusic: String, val findYourSound: String, val searchPlaceholder: String, val rescan: String,
+    val tabSongs: String, val tabAlbums: String, val tabArtists: String, val songsCount: String,
+    val unknownAlbum: String, val unknownArtist: String, val albumKicker: String, val artistKicker: String,
+    val saved: String, val playlistsAndFavorites: String, val playlistsKicker: String, val addPlaylist: String,
+    val noPlaylistsYet: String, val favoritesKicker: String,
+    val newPlaylist: String, val playlistNameLabel: String, val create: String, val cancel: String,
+    val playlistKicker: String, val noSongsHereYet: String, val remove: String, val addSongsKicker: String,
+    val searchYourLibrary: String, val add: String, val songsInPlaylistSuffix: String,
+    val settings: String, val appearance: String, val systemDefault: String, val systemDefaultDesc: String,
+    val light: String, val lightDesc: String, val dark: String, val darkDesc: String,
+    val about: String, val language: String, val langSystem: String, val langEnglish: String, val langUzbek: String,
+    val notifications: String, val notificationsGranted: String, val notificationsNotGranted: String, val openSettingsBtn: String,
+    val upNext: String, val queueTitle: String, val nothingQueuedYet: String, val songsQueuedSuffix: String,
+    val nowPlaying: String, val yourSoundYourSpace: String, val chooseASong: String, val yourLocalMusicLibrary: String,
+    val sleepTimer: String, val turnOffTimer: String, val close: String, val sleepIn: String,
+    val pausingIn: String, val minutesSuffix: String,
+    val accessNeeded: String, val accessNeededBody: String, val grantAccess: String,
+    val version: String
+)
+
+private val EnglishStrings = Strings(
+    navHome = "HOME", navLibrary = "LIBRARY", navSaved = "SAVED", navPlayer = "PLAYER",
+    feelEveryBeat = "Feel every beat.", yourMusicYourSpace = "Your music. Your space.", yourLocalLibrary = "YOUR LOCAL LIBRARY",
+    songsSuffix = "songs", favoritesSavedSuffix = "favorites saved", playAll = "PLAY ALL",
+    recentlyAdded = "Recently added", viewAll = "VIEW ALL",
+    yourMusic = "YOUR MUSIC", findYourSound = "Find your sound.", searchPlaceholder = "Search songs, artists, albums…", rescan = "Rescan",
+    tabSongs = "Songs", tabAlbums = "Albums", tabArtists = "Artists", songsCount = "songs",
+    unknownAlbum = "Unknown album", unknownArtist = "Unknown artist", albumKicker = "ALBUM", artistKicker = "ARTIST",
+    saved = "SAVED", playlistsAndFavorites = "Playlists & favorites", playlistsKicker = "PLAYLISTS", addPlaylist = "+ PLAYLIST",
+    noPlaylistsYet = "No playlists yet. Tap + PLAYLIST to create one.", favoritesKicker = "FAVORITES",
+    newPlaylist = "New playlist", playlistNameLabel = "Playlist name", create = "Create", cancel = "Cancel",
+    playlistKicker = "PLAYLIST", noSongsHereYet = "No songs here yet — add some below.", remove = "REMOVE", addSongsKicker = "ADD SONGS",
+    searchYourLibrary = "Search your library…", add = "+ ADD", songsInPlaylistSuffix = "songs in this playlist",
+    settings = "Settings", appearance = "APPEARANCE", systemDefault = "System default", systemDefaultDesc = "Follows your device setting",
+    light = "Light", lightDesc = "Always use the light theme", dark = "Dark", darkDesc = "Always use the dark theme",
+    about = "ABOUT", language = "LANGUAGE", langSystem = "System default", langEnglish = "English", langUzbek = "O'zbek",
+    notifications = "NOTIFICATIONS", notificationsGranted = "Playback controls can show in your notifications",
+    notificationsNotGranted = "Turn this on to see playback controls in your notifications", openSettingsBtn = "GRANT",
+    upNext = "UP NEXT", queueTitle = "Queue", nothingQueuedYet = "Nothing queued yet.", songsQueuedSuffix = "songs queued",
+    nowPlaying = "NOW PLAYING", yourSoundYourSpace = "Your sound, your space", chooseASong = "Choose a song", yourLocalMusicLibrary = "Your local music library",
+    sleepTimer = "Sleep timer", turnOffTimer = "Turn off timer", close = "Close", sleepIn = "Sleep in",
+    pausingIn = "Pausing in", minutesSuffix = "minutes",
+    accessNeeded = "Access to your music is needed",
+    accessNeededBody = "Nexar Music reads your device's audio files to build your library. Grant access to see your songs here.",
+    grantAccess = "GRANT ACCESS",
+    version = "Version"
+)
+
+private val UzbekStrings = Strings(
+    navHome = "BOSH", navLibrary = "KUTUBXONA", navSaved = "SAQLANGAN", navPlayer = "PLEYER",
+    feelEveryBeat = "Har zarbni his et.", yourMusicYourSpace = "Musiqang. Makoning.", yourLocalLibrary = "SIZNING KUTUBXONANGIZ",
+    songsSuffix = "ta qo'shiq", favoritesSavedSuffix = "ta sevimli saqlangan", playAll = "HAMMASINI IJRO ET",
+    recentlyAdded = "Yaqinda qo'shilgan", viewAll = "HAMMASI",
+    yourMusic = "MUSIQANGIZ", findYourSound = "Ohangingizni toping.", searchPlaceholder = "Qo'shiq, ijrochi, albom qidirish…", rescan = "Qayta skan qilish",
+    tabSongs = "Qo'shiqlar", tabAlbums = "Albomlar", tabArtists = "Ijrochilar", songsCount = "ta qo'shiq",
+    unknownAlbum = "Noma'lum albom", unknownArtist = "Noma'lum ijrochi", albumKicker = "ALBOM", artistKicker = "IJROCHI",
+    saved = "SAQLANGAN", playlistsAndFavorites = "Pleylistlar va sevimlilar", playlistsKicker = "PLEYLISTLAR", addPlaylist = "+ PLEYLIST",
+    noPlaylistsYet = "Hali pleylist yo'q. Yaratish uchun + PLEYLIST tugmasini bosing.", favoritesKicker = "SEVIMLILAR",
+    newPlaylist = "Yangi pleylist", playlistNameLabel = "Pleylist nomi", create = "Yaratish", cancel = "Bekor qilish",
+    playlistKicker = "PLEYLIST", noSongsHereYet = "Hali qo'shiq yo'q — pastdan qo'shing.", remove = "OLIB TASHLASH", addSongsKicker = "QO'SHIQ QO'SHISH",
+    searchYourLibrary = "Kutubxonangizdan qidiring…", add = "+ QO'SHISH", songsInPlaylistSuffix = "ta qo'shiq shu pleylistda",
+    settings = "Sozlamalar", appearance = "KO'RINISH", systemDefault = "Tizim bo'yicha", systemDefaultDesc = "Qurilma sozlamasiga mos",
+    light = "Kunduzgi", lightDesc = "Doim yorug' rejimda bo'lsin", dark = "Tungi", darkDesc = "Doim qorong'i rejimda bo'lsin",
+    about = "ILOVA HAQIDA", language = "TIL", langSystem = "Tizim bo'yicha", langEnglish = "Inglizcha", langUzbek = "O'zbekcha",
+    notifications = "BILDIRISHNOMALAR", notificationsGranted = "Musiqa boshqaruvi bildirishnomada ko'rinadi",
+    notificationsNotGranted = "Bildirishnomada musiqa boshqaruvini ko'rish uchun yoqing", openSettingsBtn = "YOQISH",
+    upNext = "NAVBATDAGILAR", queueTitle = "Navbat", nothingQueuedYet = "Navbatda hali hech narsa yo'q.", songsQueuedSuffix = "ta qo'shiq navbatda",
+    nowPlaying = "HOZIR IJRO ETILMOQDA", yourSoundYourSpace = "Ovozing, makoning", chooseASong = "Qo'shiq tanlang", yourLocalMusicLibrary = "Qurilmangizdagi musiqalar",
+    sleepTimer = "Uyqu taymeri", turnOffTimer = "Taymerni o'chirish", close = "Yopish", sleepIn = "Taymer tugashiga",
+    pausingIn = "To'xtashiga", minutesSuffix = "daqiqa",
+    accessNeeded = "Musiqalaringizga ruxsat kerak",
+    accessNeededBody = "Nexar Music kutubxonangizni yaratish uchun qurilmangizdagi audio fayllarni o'qiydi. Qo'shiqlaringizni ko'rish uchun ruxsat bering.",
+    grantAccess = "RUXSAT BERISH",
+    version = "Versiya"
+)
+
+private val LocalStrings = staticCompositionLocalOf { EnglishStrings }
+private val S: Strings @Composable get() = LocalStrings.current
+
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<AudioTrack>()
     private var mediaController by mutableStateOf<MediaController?>(null)
@@ -131,10 +220,18 @@ class MainActivity : ComponentActivity() {
     // lets us tell a "ask again" denial apart from a permanent one.
     private var audioPermissionDeniedOnce by mutableStateOf(false)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
+    private var notificationPermissionGranted by mutableStateOf(true)
+    private var notificationPermissionDeniedOnce by mutableStateOf(false)
 
     private fun applyThemeMode(mode: ThemeMode) {
         themeMode = mode
         prefs.edit().putString("theme_mode", mode.name).apply()
+    }
+
+    private fun applyLanguage(language: AppLanguage) {
+        appLanguage = language
+        prefs.edit().putString("app_language", language.name).apply()
     }
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -146,7 +243,10 @@ class MainActivity : ComponentActivity() {
             audioPermissionDeniedOnce = true
         }
     }
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationPermissionGranted = granted
+        if (!granted) notificationPermissionDeniedOnce = true
+    }
 
     private fun audioReadPermission() =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -176,6 +276,9 @@ class MainActivity : ComponentActivity() {
         connectController()
         requestAudioAccess()
         themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.SYSTEM.name)!!) }.getOrDefault(ThemeMode.SYSTEM)
+        appLanguage = runCatching { AppLanguage.valueOf(prefs.getString("app_language", AppLanguage.SYSTEM.name)!!) }.getOrDefault(AppLanguage.SYSTEM)
+        notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
         setContent {
             val systemDark = isSystemInDarkTheme()
@@ -186,8 +289,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 lightColorScheme(background = palette.background, surface = palette.panel, primary = palette.accent, onBackground = palette.onBackground, onSurface = palette.onBackground)
             }
+            val strings = when (appLanguage) {
+                AppLanguage.UZ -> UzbekStrings
+                AppLanguage.EN -> EnglishStrings
+                AppLanguage.SYSTEM -> if (Locale.getDefault().language == "uz") UzbekStrings else EnglishStrings
+            }
             MaterialTheme(colorScheme = colorScheme) {
-                CompositionLocalProvider(LocalPalette provides palette) {
+                CompositionLocalProvider(LocalPalette provides palette, LocalStrings provides strings) {
                     NexarApp(
                         tracks = tracks,
                         controller = mediaController,
@@ -202,7 +310,11 @@ class MainActivity : ComponentActivity() {
                         onLoadPlaylist = { name -> prefs.getStringSet("playlist_$name", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet() },
                         onRescan = { loadTracks() },
                         themeMode = themeMode,
-                        onThemeModeChange = { applyThemeMode(it) }
+                        onThemeModeChange = { applyThemeMode(it) },
+                        appLanguage = appLanguage,
+                        onLanguageChange = { applyLanguage(it) },
+                        notificationPermissionGranted = notificationPermissionGranted,
+                        onRequestNotificationAccess = { requestNotificationAccess() }
                     )
                 }
             }
@@ -217,6 +329,9 @@ class MainActivity : ComponentActivity() {
             audioPermissionGranted = true
             loadTracks()
             requestNotificationPermission()
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
     }
 
@@ -255,8 +370,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT < 33) { notificationPermissionGranted = true; return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionGranted = true
+        } else {
+            notificationPermissionGranted = false
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Settings-screen entry point: re-asks for the notification permission, or —
+     *  if it was already permanently denied — sends the user to this app's system
+     *  notification settings, since the dialog alone won't come back a second time. */
+    private fun requestNotificationAccess() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        when {
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED -> notificationPermissionGranted = true
+            notificationPermissionDeniedOnce && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                )
+            }
+            else -> notificationPermission.launch(permission)
         }
     }
 
@@ -327,7 +463,9 @@ private fun NexarApp(
     onSavePlayback: () -> Unit, onSaveFavorites: (List<Long>) -> Unit,
     onSavePlaylist: (String, Set<Long>) -> Unit, onSavePlaylistNames: (List<String>) -> Unit,
     onLoadPlaylist: (String) -> Set<Long>, onRescan: () -> Unit,
-    themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit
+    themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit,
+    appLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit,
+    notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit
 ) {
     var page by remember { mutableStateOf("home") }
     var query by remember { mutableStateOf("") }
@@ -434,7 +572,7 @@ private fun NexarApp(
                         onNext = { controller?.seekToNextMediaItem() })
                 }
                 NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
-                    listOf("home" to "HOME", "library" to "LIBRARY", "favorites" to "SAVED", "player" to "PLAYER").forEach { (key, label) ->
+                    listOf("home" to S.navHome, "library" to S.navLibrary, "favorites" to S.navSaved, "player" to S.navPlayer).forEach { (key, label) ->
                         NavigationBarItem(selected = page == key, onClick = { page = key },
                             icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
                             label = { Text(label, fontSize = 9.sp) })
@@ -472,14 +610,17 @@ private fun NexarApp(
                 "album" -> {
                     val albumName = selectedAlbum ?: ""
                     val albumTracks = tracks.filter { it.album == albumName }.sortedWith(compareBy({ it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }, { it.title }))
-                    TrackCollection("ALBUM", albumName.ifBlank { "Unknown album" }, albumTracks, ::playTrack, favorites, ::toggleFavorite)
+                    TrackCollection(S.albumKicker, albumName.ifBlank { S.unknownAlbum }, albumTracks, ::playTrack, favorites, ::toggleFavorite)
                 }
                 "artist" -> {
                     val artistName = selectedArtist ?: ""
                     val artistTracks = tracks.filter { it.artist == artistName }.sortedBy { it.title }
-                    TrackCollection("ARTIST", artistName.ifBlank { "Unknown artist" }, artistTracks, ::playTrack, favorites, ::toggleFavorite)
+                    TrackCollection(S.artistKicker, artistName.ifBlank { S.unknownArtist }, artistTracks, ::playTrack, favorites, ::toggleFavorite)
                 }
-                "settings" -> SettingsScreen(themeMode = themeMode, onThemeModeChange = onThemeModeChange, onBack = { page = "home" })
+                "settings" -> SettingsScreen(themeMode = themeMode, onThemeModeChange = onThemeModeChange,
+                    appLanguage = appLanguage, onLanguageChange = onLanguageChange,
+                    notificationPermissionGranted = notificationPermissionGranted, onRequestNotificationAccess = onRequestNotificationAccess,
+                    onBack = { page = "home" })
                 "queue" -> QueueScreen(
                     items = queueItems, currentIndex = currentIndex,
                     onJumpTo = { i -> controller?.seekTo(i, 0L); controller?.play() },
@@ -504,8 +645,8 @@ private fun NexarApp(
         }
     }
     if (showPlaylistDialog) {
-        AlertDialog(onDismissRequest = { showPlaylistDialog = false }, title = { Text("New playlist") },
-            text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text("Playlist name") }, singleLine = true) },
+        AlertDialog(onDismissRequest = { showPlaylistDialog = false }, title = { Text(S.newPlaylist) },
+            text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text(S.playlistNameLabel) }, singleLine = true) },
             confirmButton = { TextButton(onClick = {
                 val name = playlistName.trim()
                 if (name.isNotEmpty() && name !in playlists) {
@@ -513,30 +654,30 @@ private fun NexarApp(
                     onSavePlaylistNames(playlists.toList()); selectedPlaylist = name; page = "playlist"
                 }
                 showPlaylistDialog = false; playlistName = ""
-            }) { Text("Create") } }, dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text("Cancel") } })
+            }) { Text(S.create) } }, dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text(S.cancel) } })
     }
     if (showSleepTimerDialog) {
         AlertDialog(
             onDismissRequest = { showSleepTimerDialog = false },
-            title = { Text("Sleep timer") },
+            title = { Text(S.sleepTimer) },
             text = {
                 Column {
                     if (sleepTimerEndAt != null) {
-                        Text("Pausing in ${formatTime(sleepRemainingMs)}", color = Teal, fontWeight = FontWeight.Bold)
+                        Text("${S.pausingIn} ${formatTime(sleepRemainingMs)}", color = Teal, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(10.dp))
                     }
                     listOf(15, 30, 45, 60).forEach { minutes ->
                         TextButton(onClick = {
                             sleepTimerEndAt = System.currentTimeMillis() + minutes * 60_000L
                             showSleepTimerDialog = false
-                        }) { Text("$minutes minutes") }
+                        }) { Text("$minutes ${S.minutesSuffix}") }
                     }
                     if (sleepTimerEndAt != null) {
-                        TextButton(onClick = { sleepTimerEndAt = null; showSleepTimerDialog = false }) { Text("Turn off timer", color = Color(0xFFE57373)) }
+                        TextButton(onClick = { sleepTimerEndAt = null; showSleepTimerDialog = false }) { Text(S.turnOffTimer, color = Color(0xFFE57373)) }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showSleepTimerDialog = false }) { Text(S.close) } }
         )
     }
 }
@@ -550,18 +691,14 @@ private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
     ) {
         NexarMark(Modifier.size(72.dp))
         Spacer(Modifier.height(24.dp))
-        Text("Access to your music is needed", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(S.accessNeeded, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text(
-            "Nexar Music reads your device's audio files to build your library. " +
-                "Grant access to see your songs here.",
-            color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center
-        )
+        Text(S.accessNeededBody, color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onRequestAudioAccess,
             colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)
-        ) { Text("GRANT ACCESS") }
+        ) { Text(S.grantAccess) }
     }
 }
 
@@ -583,26 +720,35 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
             NexarMark(Modifier.size(40.dp)); Spacer(Modifier.width(10.dp))
             Text("Nexar Music", color = Teal, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { onThemeModeChange(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK) }) {
-                Icon(if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode, contentDescription = "Toggle theme", tint = Muted)
+            IconButton(
+                onClick = { onThemeModeChange(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK) },
+                modifier = Modifier.size(38.dp).clip(CircleShape).background(Panel)
+            ) {
+                Icon(
+                    if (isDark) Icons.Default.WbSunny else Icons.Default.NightlightRound,
+                    contentDescription = "Toggle theme",
+                    tint = if (isDark) Color(0xFFFFC857) else Teal,
+                    modifier = Modifier.size(20.dp)
+                )
             }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Muted)
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp).clip(CircleShape).background(Panel)) {
+                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Muted, modifier = Modifier.size(20.dp))
             }
         }
         Column(Modifier.animateContentSize(animationSpec = tween(260))) {
             if (!collapsed) {
                 Spacer(Modifier.height(22.dp))
-                Text("Feel every beat.", color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text("Your music. Your space.", color = Muted, fontSize = 13.sp)
+                Text(S.feelEveryBeat, color = White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(S.yourMusicYourSpace, color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(HeroStart, HeroEnd))).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("YOUR LOCAL LIBRARY", color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text("${tracks.size} songs", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("$favoritesCount favorites saved", color = Muted, fontSize = 12.sp)
+                        Text(S.yourLocalLibrary, color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("${tracks.size} ${S.songsSuffix}", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("$favoritesCount ${S.favoritesSavedSuffix}", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text("PLAY ALL") }
+                        Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text(S.playAll) }
                     }
                     AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp))
                 }
@@ -616,8 +762,8 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${tracks.size} songs", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("$favoritesCount favorites saved", color = Muted, fontSize = 11.sp)
+                        Text("${tracks.size} ${S.songsSuffix}", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("$favoritesCount ${S.favoritesSavedSuffix}", color = Muted, fontSize = 11.sp)
                     }
                     IconButton(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }) {
                         Icon(Icons.Default.PlayArrow, "Play all", tint = Teal)
@@ -627,8 +773,8 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Recently added", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onOpenLibrary) { Text("VIEW ALL", color = Teal) }
+            Text(S.recentlyAdded, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onOpenLibrary) { Text(S.viewAll, color = Teal) }
         }
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
@@ -647,18 +793,18 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("YOUR MUSIC", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Find your sound.", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-            IconButton(onClick = onRescan) { Icon(Icons.Default.Refresh, "Rescan", tint = Teal) }
+            Column { Text(S.yourMusic, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(S.findYourSound, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+            IconButton(onClick = onRescan) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal) }
         }
-        OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search songs, artists, albums…", color = Muted) },
+        OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), placeholder = { Text(S.searchPlaceholder, color = Muted) },
             singleLine = true, shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-            listOf(LibraryTab.SONGS to "Songs", LibraryTab.ALBUMS to "Albums", LibraryTab.ARTISTS to "Artists").forEach { (t, label) ->
+            listOf(LibraryTab.SONGS to S.tabSongs, LibraryTab.ALBUMS to S.tabAlbums, LibraryTab.ARTISTS to S.tabArtists).forEach { (t, label) ->
                 FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(label) })
             }
         }
         if (tab == LibraryTab.SONGS) {
-            Text("${filtered.size} songs", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+            Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
             LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(filtered, filtered.indexOf(track)) }, { onFavorite(track.id) }) } }
         } else if (tab == LibraryTab.ALBUMS) {
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
@@ -684,7 +830,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
                             Icon(Icons.Default.Person, null, tint = White)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column { Text(name, color = White, fontWeight = FontWeight.SemiBold); Text("$count songs", color = Muted, fontSize = 12.sp) }
+                        Column { Text(name, color = White, fontWeight = FontWeight.SemiBold); Text("$count ${S.songsCount}", color = Muted, fontSize = 12.sp) }
                     }
                 }
             }
@@ -703,33 +849,33 @@ private fun PlaylistScreen(
         it.id !in memberIds && (addQuery.isBlank() || it.title.contains(addQuery, true) || it.artist.contains(addQuery, true))
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(20.dp)); Text("PLAYLIST", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(20.dp)); Text(S.playlistKicker, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(name, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("${memberTracks.size} songs in this playlist", color = Muted, fontSize = 12.sp)
+        Text("${memberTracks.size} ${S.songsInPlaylistSuffix}", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f, fill = false)) {
             if (memberTracks.isEmpty()) {
-                item { Text("No songs here yet — add some below.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
+                item { Text(S.noSongsHereYet, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
             }
             items(memberTracks, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(memberTracks, memberTracks.indexOf(track)) }, { onFavorite(track.id) }) }
-                    TextButton(onClick = { onToggleMember(track) }) { Text("REMOVE", color = Muted, fontSize = 10.sp) }
+                    TextButton(onClick = { onToggleMember(track) }) { Text(S.remove, color = Muted, fontSize = 10.sp) }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("ADD SONGS", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(S.addSongsKicker, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = addQuery, onValueChange = { addQuery = it }, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search your library…", color = Muted) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+            placeholder = { Text(S.searchYourLibrary, color = Muted) }, singleLine = true, shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White)
         )
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(addCandidates, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks, allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
-                    TextButton(onClick = { onToggleMember(track) }) { Text("+ ADD", color = Teal, fontSize = 10.sp) }
+                    TextButton(onClick = { onToggleMember(track) }) { Text(S.add, color = Teal, fontSize = 10.sp) }
                 }
             }
         }
@@ -737,22 +883,27 @@ private fun PlaylistScreen(
 }
 
 @Composable
-private fun SettingsScreen(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, onBack: () -> Unit) {
+private fun SettingsScreen(
+    themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit,
+    appLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit,
+    notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit,
+    onBack: () -> Unit
+) {
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White) }
             Spacer(Modifier.width(6.dp))
-            Text("Settings", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(S.settings, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(26.dp))
-        Text("APPEARANCE", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(S.appearance, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
             val options = listOf(
-                Triple(ThemeMode.SYSTEM, "System default", "Follows your device setting"),
-                Triple(ThemeMode.LIGHT, "Light", "Always use the light theme"),
-                Triple(ThemeMode.DARK, "Dark", "Always use the dark theme")
+                Triple(ThemeMode.SYSTEM, S.systemDefault, S.systemDefaultDesc),
+                Triple(ThemeMode.LIGHT, S.light, S.lightDesc),
+                Triple(ThemeMode.DARK, S.dark, S.darkDesc)
             )
             options.forEachIndexed { index, (mode, label, desc) ->
                 Row(
@@ -774,14 +925,60 @@ private fun SettingsScreen(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) 
             }
         }
         Spacer(Modifier.height(26.dp))
-        Text("ABOUT", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(S.language, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
+            val langOptions = listOf(
+                AppLanguage.SYSTEM to S.langSystem,
+                AppLanguage.EN to S.langEnglish,
+                AppLanguage.UZ to S.langUzbek
+            )
+            langOptions.forEachIndexed { index, (lang, label) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onLanguageChange(lang) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = appLanguage == lang,
+                        onClick = { onLanguageChange(lang) },
+                        colors = RadioButtonDefaults.colors(selectedColor = Teal, unselectedColor = Muted)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                }
+                if (index != langOptions.lastIndex) Divider(color = Night, thickness = 1.dp)
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Text(S.notifications, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (notificationPermissionGranted) S.notificationsGranted else S.notificationsNotGranted,
+                color = if (notificationPermissionGranted) Muted else White,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            if (!notificationPermissionGranted) {
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = onRequestNotificationAccess, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) {
+                    Text(S.openSettingsBtn, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Text(S.about, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         val context = LocalContext.current
-        val versionLabel = remember {
+        val versionPrefix = S.version
+        val versionLabel = remember(versionPrefix) {
             try {
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                "Version ${info.versionName}"
-            } catch (_: Exception) { "Version —" }
+                "$versionPrefix ${info.versionName}"
+            } catch (_: Exception) { "$versionPrefix —" }
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -800,18 +997,24 @@ private fun QueueScreen(
     items: List<MediaItem>, currentIndex: Int,
     onJumpTo: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onBack: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+    // Jumps straight to the currently playing song when the queue opens,
+    // instead of always starting scrolled to the top of the list.
+    LaunchedEffect(items.size) {
+        if (currentIndex in items.indices) listState.scrollToItem(currentIndex)
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Back to player", tint = White) }
-            Column { Text("UP NEXT", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Queue", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+            Column { Text(S.upNext, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(S.queueTitle, color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
         }
-        Text("${items.size} songs queued", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 48.dp))
+        Text("${items.size} ${S.songsQueuedSuffix}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 48.dp))
         Spacer(Modifier.height(8.dp))
         if (items.isEmpty()) {
-            Text("Nothing queued yet.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+            Text(S.nothingQueuedYet, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
         }
-        LazyColumn {
+        LazyColumn(state = listState) {
             itemsIndexed(items) { index, item ->
                 val playingNow = index == currentIndex
                 Row(
@@ -845,24 +1048,24 @@ private fun SavedScreen(
     val favoriteTracks = tracks.filter { favorites.contains(it.id) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("SAVED", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text("Playlists & favorites", color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(S.saved, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(S.playlistsAndFavorites, color = White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("PLAYLISTS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onCreatePlaylist) { Text("+ PLAYLIST", color = Teal) }
+            Text(S.playlistsKicker, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onCreatePlaylist) { Text(S.addPlaylist, color = Teal) }
         }
         Spacer(Modifier.height(6.dp))
         if (playlists.isEmpty()) {
-            Text("Hali playlist yo'q. + PLAYLIST tugmasini bosib yangi yarating.", color = Muted, fontSize = 12.sp)
+            Text(S.noPlaylistsYet, color = Muted, fontSize = 12.sp)
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 playlists.forEach { name -> AssistChip(onClick = { onOpenPlaylist(name) }, label = { Text(name) }) }
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("FAVORITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text("${favoriteTracks.size} songs", color = Muted, fontSize = 12.sp)
+        Text(S.favoritesKicker, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("${favoriteTracks.size} ${S.songsCount}", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         LazyColumn {
             items(favoriteTracks, key = { it.id }) { track ->
@@ -878,7 +1081,7 @@ private fun TrackCollection(kicker: String, heading: String, list: List<AudioTra
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(24.dp)); Text(kicker, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(heading, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("${list.size} songs", color = Muted, fontSize = 12.sp)
+        Text("${list.size} ${S.songsCount}", color = Muted, fontSize = 12.sp)
         LazyColumn { items(list, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(list, list.indexOf(track)) }, { onFavorite(track.id) }) } }
     }
 }
@@ -920,18 +1123,18 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("NOW PLAYING", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Your sound, your space", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(S.nowPlaying, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(S.yourSoundYourSpace, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             Box {
                 IconButton(onClick = onOpenSleepTimer) { Icon(Icons.Default.Bedtime, "Sleep timer", tint = if (sleepActive) Teal else Muted) }
             }
             IconButton(onClick = onOpenQueue) { Icon(Icons.Default.QueueMusic, "Queue ($queueSize)", tint = Muted) }
         }
-        if (sleepActive) Text("Sleep in ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
+        if (sleepActive) Text("${S.sleepIn} ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
         Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
-        Spacer(Modifier.height(22.dp)); Text(title.ifBlank { "Choose a song" }, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(artist.ifBlank { "Your local music library" }, color = Muted, fontSize = 13.sp, maxLines = 1)
+        Spacer(Modifier.height(22.dp)); Text(title.ifBlank { S.chooseASong }, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(artist.ifBlank { S.yourLocalMusicLibrary }, color = Muted, fontSize = 13.sp, maxLines = 1)
         Spacer(Modifier.height(18.dp))
         Slider(value = if (dragging) dragPosition else position.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
             onValueChange = { dragging = true; dragPosition = it }, onValueChangeFinished = { onSeek(dragPosition.toLong()); dragging = false },
@@ -944,9 +1147,14 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
             IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, null, tint = White, modifier = Modifier.size(32.dp)) }
             FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(68.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = Teal, contentColor = Night)) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, modifier = Modifier.size(38.dp)) }
             IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = White, modifier = Modifier.size(32.dp)) }
-            IconButton(onClick = onRepeat) { Icon(Icons.Default.Repeat, null, tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Teal) }
+            IconButton(onClick = onRepeat) {
+                Icon(
+                    if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    null,
+                    tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Teal
+                )
+            }
         }
-        Text(when (repeatMode) { Player.REPEAT_MODE_ONE -> "Repeat one"; Player.REPEAT_MODE_ALL -> "Repeat all"; else -> "Repeat off" }, color = Muted, fontSize = 10.sp)
     }
 }
 
