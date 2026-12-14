@@ -57,7 +57,7 @@ class MusicPlaybackService : MediaSessionService() {
             )
             .build()
         val exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setExtractorsFactory(extractorsFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractorsFactory))
             .setLoadControl(loadControl)
             .build().apply {
             setAudioAttributes(
