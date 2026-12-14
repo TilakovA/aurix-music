@@ -3,9 +3,14 @@ package com.aurix.music
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +63,12 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -78,6 +90,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -142,6 +155,7 @@ private data class Strings(
     val light: String, val lightDesc: String, val dark: String, val darkDesc: String,
     val about: String, val language: String, val langSystem: String, val langEnglish: String, val langUzbek: String,
     val notifications: String, val notificationsGranted: String, val notificationsNotGranted: String, val openSettingsBtn: String,
+    val playback: String, val shakeToSkip: String, val shakeToSkipDesc: String,
     val upNext: String, val queueTitle: String, val nothingQueuedYet: String, val songsQueuedSuffix: String,
     val nowPlaying: String, val yourSoundYourSpace: String, val chooseASong: String, val yourLocalMusicLibrary: String,
     val sleepTimer: String, val turnOffTimer: String, val close: String, val sleepIn: String,
@@ -168,6 +182,7 @@ private val EnglishStrings = Strings(
     about = "ABOUT", language = "LANGUAGE", langSystem = "System default", langEnglish = "English", langUzbek = "O'zbek",
     notifications = "NOTIFICATIONS", notificationsGranted = "Playback controls can show in your notifications",
     notificationsNotGranted = "Turn this on to see playback controls in your notifications", openSettingsBtn = "GRANT",
+    playback = "PLAYBACK", shakeToSkip = "Shake to skip", shakeToSkipDesc = "Shake your phone to jump to the next song",
     upNext = "UP NEXT", queueTitle = "Queue", nothingQueuedYet = "Nothing queued yet.", songsQueuedSuffix = "songs queued",
     nowPlaying = "NOW PLAYING", yourSoundYourSpace = "Your sound, your space", chooseASong = "Choose a song", yourLocalMusicLibrary = "Your local music library",
     sleepTimer = "Sleep timer", turnOffTimer = "Turn off timer", close = "Close", sleepIn = "Sleep in",
@@ -196,6 +211,7 @@ private val UzbekStrings = Strings(
     about = "ILOVA HAQIDA", language = "TIL", langSystem = "Tizim bo'yicha", langEnglish = "Inglizcha", langUzbek = "O'zbekcha",
     notifications = "BILDIRISHNOMALAR", notificationsGranted = "Musiqa boshqaruvi bildirishnomada ko'rinadi",
     notificationsNotGranted = "Bildirishnomada musiqa boshqaruvini ko'rish uchun yoqing", openSettingsBtn = "YOQISH",
+    playback = "IJRO ETISH", shakeToSkip = "Silkitib o'tkazish", shakeToSkipDesc = "Telefonni silkitsangiz keyingi qo'shiqqa o'tadi",
     upNext = "NAVBATDAGILAR", queueTitle = "Navbat", nothingQueuedYet = "Navbatda hali hech narsa yo'q.", songsQueuedSuffix = "ta qo'shiq navbatda",
     nowPlaying = "HOZIR IJRO ETILMOQDA", yourSoundYourSpace = "Ovozing, makoning", chooseASong = "Qo'shiq tanlang", yourLocalMusicLibrary = "Qurilmangizdagi musiqalar",
     sleepTimer = "Uyqu taymeri", turnOffTimer = "Taymerni o'chirish", close = "Yopish", sleepIn = "Taymer tugashiga",
@@ -223,6 +239,39 @@ class MainActivity : ComponentActivity() {
     private var appLanguage by mutableStateOf(AppLanguage.SYSTEM)
     private var notificationPermissionGranted by mutableStateOf(true)
     private var notificationPermissionDeniedOnce by mutableStateOf(false)
+    private var shakeToSkipEnabled by mutableStateOf(false)
+
+    private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+    private var lastShakeAt = 0L
+    private val shakeListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val (x, y, z) = Triple(event.values[0], event.values[1], event.values[2])
+            val gForce = sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
+            val now = System.currentTimeMillis()
+            // 2.7g is firm enough to not trigger from normal handling, and the
+            // 1s cooldown stops one shake from skipping several songs at once.
+            if (gForce > 2.7 && now - lastShakeAt > 1000) {
+                lastShakeAt = now
+                mediaController?.seekToNext()
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private fun applyShakeToSkip(enabled: Boolean) {
+        shakeToSkipEnabled = enabled
+        prefs.edit().putBoolean("shake_to_skip", enabled).apply()
+        updateShakeListener()
+    }
+
+    private fun updateShakeListener() {
+        sensorManager.unregisterListener(shakeListener)
+        if (shakeToSkipEnabled) {
+            sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
+                sensorManager.registerListener(shakeListener, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
+    }
 
     private fun applyThemeMode(mode: ThemeMode) {
         themeMode = mode
@@ -279,6 +328,7 @@ class MainActivity : ComponentActivity() {
         appLanguage = runCatching { AppLanguage.valueOf(prefs.getString("app_language", AppLanguage.SYSTEM.name)!!) }.getOrDefault(AppLanguage.SYSTEM)
         notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        shakeToSkipEnabled = prefs.getBoolean("shake_to_skip", false)
 
         setContent {
             val systemDark = isSystemInDarkTheme()
@@ -314,7 +364,9 @@ class MainActivity : ComponentActivity() {
                         appLanguage = appLanguage,
                         onLanguageChange = { applyLanguage(it) },
                         notificationPermissionGranted = notificationPermissionGranted,
-                        onRequestNotificationAccess = { requestNotificationAccess() }
+                        onRequestNotificationAccess = { requestNotificationAccess() },
+                        shakeToSkipEnabled = shakeToSkipEnabled,
+                        onShakeToSkipChange = { applyShakeToSkip(it) }
                     )
                 }
             }
@@ -333,6 +385,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             notificationPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
+        updateShakeListener()
     }
 
     @Composable
@@ -452,7 +505,7 @@ class MainActivity : ComponentActivity() {
             .putBoolean("shuffle", c.shuffleModeEnabled).putInt("repeat", c.repeatMode).apply()
     }
 
-    override fun onPause() { savePlayback(); super.onPause() }
+    override fun onPause() { savePlayback(); sensorManager.unregisterListener(shakeListener); super.onPause() }
     override fun onDestroy() { savePlayback(); controllerFuture?.let { MediaController.releaseFuture(it) }; mediaController = null; super.onDestroy() }
 }
 
@@ -731,7 +784,7 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(16.dp))
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp).clip(CircleShape).background(Panel)) {
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Muted, modifier = Modifier.size(20.dp))
             }
@@ -883,22 +936,34 @@ private fun PlaylistScreen(
 }
 
 @Composable
+private fun SettingsSectionHeader(icon: ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Teal, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(title, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+    }
+}
+
+@Composable
 private fun SettingsScreen(
     themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit,
     appLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit,
     notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit,
+    shakeToSkipEnabled: Boolean, onShakeToSkipChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+    ) {
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White) }
             Spacer(Modifier.width(6.dp))
             Text(S.settings, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(26.dp))
-        Text(S.appearance, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(28.dp))
+        SettingsSectionHeader(Icons.Default.Palette, S.appearance)
+        Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
             val options = listOf(
                 Triple(ThemeMode.SYSTEM, S.systemDefault, S.systemDefaultDesc),
@@ -924,9 +989,9 @@ private fun SettingsScreen(
                 if (index != options.lastIndex) Divider(color = Night, thickness = 1.dp)
             }
         }
-        Spacer(Modifier.height(26.dp))
-        Text(S.language, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(28.dp))
+        SettingsSectionHeader(Icons.Default.Language, S.language)
+        Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
             val langOptions = listOf(
                 AppLanguage.SYSTEM to S.langSystem,
@@ -949,9 +1014,27 @@ private fun SettingsScreen(
                 if (index != langOptions.lastIndex) Divider(color = Night, thickness = 1.dp)
             }
         }
-        Spacer(Modifier.height(26.dp))
-        Text(S.notifications, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(28.dp))
+        SettingsSectionHeader(Icons.Default.Vibration, S.playback)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(S.shakeToSkip, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(S.shakeToSkipDesc, color = Muted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Switch(
+                checked = shakeToSkipEnabled,
+                onCheckedChange = onShakeToSkipChange,
+                colors = SwitchDefaults.colors(checkedThumbColor = Night, checkedTrackColor = Teal, uncheckedTrackColor = Night, uncheckedThumbColor = Muted)
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+        SettingsSectionHeader(Icons.Default.Notifications, S.notifications)
+        Spacer(Modifier.height(8.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -969,9 +1052,9 @@ private fun SettingsScreen(
                 }
             }
         }
-        Spacer(Modifier.height(26.dp))
-        Text(S.about, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(28.dp))
+        SettingsSectionHeader(Icons.Default.Info, S.about)
+        Spacer(Modifier.height(8.dp))
         val context = LocalContext.current
         val versionPrefix = S.version
         val versionLabel = remember(versionPrefix) {
@@ -989,6 +1072,7 @@ private fun SettingsScreen(
                 Text(versionLabel, color = Muted, fontSize = 12.sp)
             }
         }
+        Spacer(Modifier.height(36.dp))
     }
 }
 
