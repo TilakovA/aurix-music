@@ -518,7 +518,8 @@ private fun NexarApp(
     onLoadPlaylist: (String) -> Set<Long>, onRescan: () -> Unit,
     themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit,
     appLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit,
-    notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit
+    notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit,
+    shakeToSkipEnabled: Boolean, onShakeToSkipChange: (Boolean) -> Unit
 ) {
     var page by remember { mutableStateOf("home") }
     var query by remember { mutableStateOf("") }
@@ -673,6 +674,7 @@ private fun NexarApp(
                 "settings" -> SettingsScreen(themeMode = themeMode, onThemeModeChange = onThemeModeChange,
                     appLanguage = appLanguage, onLanguageChange = onLanguageChange,
                     notificationPermissionGranted = notificationPermissionGranted, onRequestNotificationAccess = onRequestNotificationAccess,
+                    shakeToSkipEnabled = shakeToSkipEnabled, onShakeToSkipChange = onShakeToSkipChange,
                     onBack = { page = "home" })
                 "queue" -> QueueScreen(
                     items = queueItems, currentIndex = currentIndex,
