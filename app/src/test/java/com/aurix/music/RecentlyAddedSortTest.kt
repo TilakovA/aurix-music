@@ -1,23 +1,26 @@
 package com.aurix.music
 
-import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
  * Regression test for the "Recently added" bug on Home: that section used
  * to just show the first 30 tracks of the title-sorted library (i.e.
- * alphabetical, not by when a song was actually added). This pins the
- * fix - sort by dateAdded descending, independent of how the library is
- * otherwise ordered for browsing - using the exact same AudioTrack model
- * and sorting expression the app uses in HomeScreen.
+ * alphabetical, not by when a song was actually added). This pins the fix -
+ * sort by dateAdded descending, independent of how the library is otherwise
+ * ordered for browsing - using the exact sorting expression HomeScreen
+ * applies (`sortedByDescending { it.dateAdded }.take(30)`).
+ *
+ * A lightweight local stand-in is used instead of the real AudioTrack
+ * because AudioTrack carries an android.net.Uri, which on the plain JVM unit
+ * test runner (no device, no Robolectric) can't be constructed - only the
+ * id/dateAdded fields this sort actually touches matter here.
  */
 class RecentlyAddedSortTest {
 
-    private fun track(id: Long, dateAdded: Long) = AudioTrack(
-        id = id, title = "Track $id", artist = "Artist", album = "Album",
-        duration = 180_000L, uri = Uri.EMPTY, albumId = 1L, dateAdded = dateAdded
-    )
+    private data class FakeTrack(val id: Long, val dateAdded: Long)
+
+    private fun track(id: Long, dateAdded: Long) = FakeTrack(id, dateAdded)
 
     @Test
     fun `recently added sorts newest-first, independent of library (title) order`() {

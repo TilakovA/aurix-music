@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -67,13 +67,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
@@ -1078,7 +1078,7 @@ private fun SettingsSection(icon: ImageVector, title: String, content: @Composab
             Spacer(Modifier.width(10.dp))
             Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
         }
-        Divider(color = Night, thickness = 1.dp)
+        HorizontalDivider(color = Night, thickness = 1.dp)
         Column(content = content)
     }
 }
@@ -1097,7 +1097,7 @@ private fun SettingsScreen(
     ) {
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = White) }
             Spacer(Modifier.width(6.dp))
             Text(S.settings, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
@@ -1145,7 +1145,7 @@ private fun SettingsScreen(
                         Text(desc, color = Muted, fontSize = 12.sp)
                     }
                 }
-                if (index != options.lastIndex) Divider(color = Night, thickness = 1.dp)
+                if (index != options.lastIndex) HorizontalDivider(color = Night, thickness = 1.dp)
             }
         }
 
@@ -1168,7 +1168,7 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(label, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
-                if (index != langOptions.lastIndex) Divider(color = Night, thickness = 1.dp)
+                if (index != langOptions.lastIndex) HorizontalDivider(color = Night, thickness = 1.dp)
             }
         }
 
@@ -1341,7 +1341,7 @@ private fun SwipeableLibraryRow(
                 scope.launch { offsetX.animateTo(0f) }
                 onAddToPlaylist()
             }, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Default.PlaylistAdd, S.addToPlaylist, tint = Teal)
+                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, S.addToPlaylist, tint = Teal)
             }
             IconButton(onClick = {
                 scope.launch { offsetX.animateTo(0f) }
@@ -1403,7 +1403,7 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
             Box {
                 IconButton(onClick = onOpenSleepTimer) { Icon(Icons.Default.Bedtime, "Sleep timer", tint = if (sleepActive) Teal else Muted) }
             }
-            IconButton(onClick = onOpenQueue) { Icon(Icons.Default.QueueMusic, "Queue ($queueSize)", tint = Muted) }
+            IconButton(onClick = onOpenQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue ($queueSize)", tint = Muted) }
         }
         if (sleepActive) Text("${S.sleepIn} ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
         Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
