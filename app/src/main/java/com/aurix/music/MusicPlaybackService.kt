@@ -16,6 +16,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import androidx.media3.common.util.UnstableApi
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -28,12 +29,30 @@ private const val ACTION_CYCLE_REPEAT = "com.aurix.music.CYCLE_REPEAT"
  *  wherever it last was, when launched by tapping the media notification. */
 const val EXTRA_OPEN_PLAYER = "com.aurix.music.OPEN_PLAYER"
 
+// Playback buffer tuning for local-file playback, pulled out as named
+// constants so a regression test can assert they stay well under
+// ExoPlayer's network-streaming-sized defaults (see BufferTuningTest) -
+// those defaults are exactly what caused the multi-second pause on every
+// track change before this was tuned down.
+internal const val MIN_BUFFER_MS = 3_000
+internal const val MAX_BUFFER_MS = 8_000
+internal const val BUFFER_FOR_PLAYBACK_MS = 80
+internal const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 80
+
 /**
  * Single playback engine. MediaSession exposes playback to Android's media
  * notification and lock screen, plus two custom buttons (shuffle, repeat)
  * since the platform's default transport controls only cover play/pause/
  * skip — those aren't standard session commands.
+ *
+ * Custom session commands, the custom notification layout (CommandButton)
+ * and MediaSession.ConnectionResult are all part of Media3's opt-in
+ * "unstable" surface (its API can still change between releases), which is
+ * why this whole class is marked @UnstableApi rather than every call site
+ * individually — it's exactly the set of APIs the shuffle/repeat buttons
+ * above need.
  */
+@UnstableApi
 class MusicPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
@@ -54,10 +73,10 @@ class MusicPlaybackService : MediaSessionService() {
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_DISABLE_ID3_METADATA)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                3_000,
-                8_000,
-                80,
-                80
+                MIN_BUFFER_MS,
+                MAX_BUFFER_MS,
+                BUFFER_FOR_PLAYBACK_MS,
+                BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()

@@ -241,6 +241,16 @@ private val UzbekStrings = Strings(
 private val LocalStrings = staticCompositionLocalOf { EnglishStrings }
 private val S: Strings @Composable get() = LocalStrings.current
 
+// Shake-to-skip tuning, pulled out of the sensor listener so it's a plain
+// function the logic can be unit-tested without an actual accelerometer.
+internal const val SHAKE_THRESHOLD_G = 2.7
+internal const val SHAKE_COOLDOWN_MS = 1000L
+
+/** Converts a raw accelerometer reading into g-force (multiples of Earth's
+ *  gravity), the same way every shake-detection implementation does. */
+internal fun gForce(x: Float, y: Float, z: Float): Double =
+    sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
+
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<AudioTrack>()
     private var mediaController by mutableStateOf<MediaController?>(null)
@@ -285,12 +295,11 @@ class MainActivity : ComponentActivity() {
     private var lastShakeAt = 0L
     private val shakeListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            val (x, y, z) = Triple(event.values[0], event.values[1], event.values[2])
-            val gForce = sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
+            val gForce = gForce(event.values[0], event.values[1], event.values[2])
             val now = System.currentTimeMillis()
             // 2.7g is firm enough to not trigger from normal handling, and the
             // 1s cooldown stops one shake from skipping several songs at once.
-            if (gForce > 2.7 && now - lastShakeAt > 1000) {
+            if (gForce > SHAKE_THRESHOLD_G && now - lastShakeAt > SHAKE_COOLDOWN_MS) {
                 lastShakeAt = now
                 mediaController?.seekToNext()
             }

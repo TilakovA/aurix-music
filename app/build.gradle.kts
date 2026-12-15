@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.aurix.music"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aurix.music"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.0"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "1.3.1"
     }
 
     buildFeatures { compose = true }
@@ -22,6 +22,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions {
+        // Lets a plain JVM unit test touch a trivial Android stub type (e.g.
+        // a constant on android.net.Uri) without needing the full Robolectric
+        // framework - unsupported calls return a default value instead of
+        // throwing "not mocked".
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -36,4 +43,5 @@ dependencies {
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }

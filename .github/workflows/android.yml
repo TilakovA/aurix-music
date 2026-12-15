@@ -57,6 +57,10 @@ jobs:
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
 
+      - name: Print full lint report in the job log
+        if: always()
+        run: cat app/build/reports/lint-results-debug.xml || true
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
