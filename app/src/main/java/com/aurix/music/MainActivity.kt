@@ -938,11 +938,17 @@ private fun PlaylistScreen(
 }
 
 @Composable
-private fun SettingsSectionHeader(icon: ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Teal, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(title, color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+private fun SettingsSection(icon: ImageVector, title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Night), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Teal, modifier = Modifier.size(15.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+        }
+        Divider(color = Night, thickness = 1.dp)
+        Column(content = content)
     }
 }
 
@@ -955,18 +961,38 @@ private fun SettingsScreen(
     onBack: () -> Unit
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = White) }
             Spacer(Modifier.width(6.dp))
             Text(S.settings, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(28.dp))
-        SettingsSectionHeader(Icons.Default.Palette, S.appearance)
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
+        Spacer(Modifier.height(2.dp))
+
+        SettingsSection(Icons.Default.Notifications, S.notifications) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (notificationPermissionGranted) S.notificationsGranted else S.notificationsNotGranted,
+                    color = if (notificationPermissionGranted) Muted else White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!notificationPermissionGranted) {
+                    Spacer(Modifier.width(10.dp))
+                    Button(onClick = onRequestNotificationAccess, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) {
+                        Text(S.openSettingsBtn, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        SettingsSection(Icons.Default.Palette, S.appearance) {
             val options = listOf(
                 Triple(ThemeMode.SYSTEM, S.systemDefault, S.systemDefaultDesc),
                 Triple(ThemeMode.LIGHT, S.light, S.lightDesc),
@@ -991,10 +1017,8 @@ private fun SettingsScreen(
                 if (index != options.lastIndex) Divider(color = Night, thickness = 1.dp)
             }
         }
-        Spacer(Modifier.height(28.dp))
-        SettingsSectionHeader(Icons.Default.Language, S.language)
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)) {
+
+        SettingsSection(Icons.Default.Language, S.language) {
             val langOptions = listOf(
                 AppLanguage.SYSTEM to S.langSystem,
                 AppLanguage.EN to S.langEnglish,
@@ -1016,65 +1040,45 @@ private fun SettingsScreen(
                 if (index != langOptions.lastIndex) Divider(color = Night, thickness = 1.dp)
             }
         }
-        Spacer(Modifier.height(28.dp))
-        SettingsSectionHeader(Icons.Default.Vibration, S.playback)
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(S.shakeToSkip, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(S.shakeToSkipDesc, color = Muted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Switch(
-                checked = shakeToSkipEnabled,
-                onCheckedChange = onShakeToSkipChange,
-                colors = SwitchDefaults.colors(checkedThumbColor = Night, checkedTrackColor = Teal, uncheckedTrackColor = Night, uncheckedThumbColor = Muted)
-            )
-        }
-        Spacer(Modifier.height(28.dp))
-        SettingsSectionHeader(Icons.Default.Notifications, S.notifications)
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (notificationPermissionGranted) S.notificationsGranted else S.notificationsNotGranted,
-                color = if (notificationPermissionGranted) Muted else White,
-                fontSize = 13.sp,
-                modifier = Modifier.weight(1f)
-            )
-            if (!notificationPermissionGranted) {
+
+        SettingsSection(Icons.Default.Vibration, S.playback) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(S.shakeToSkip, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(S.shakeToSkipDesc, color = Muted, fontSize = 12.sp)
+                }
                 Spacer(Modifier.width(10.dp))
-                Button(onClick = onRequestNotificationAccess, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) {
-                    Text(S.openSettingsBtn, fontSize = 12.sp)
+                Switch(
+                    checked = shakeToSkipEnabled,
+                    onCheckedChange = onShakeToSkipChange,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Night, checkedTrackColor = Teal, uncheckedTrackColor = Night, uncheckedThumbColor = Muted)
+                )
+            }
+        }
+
+        SettingsSection(Icons.Default.Info, S.about) {
+            val context = LocalContext.current
+            val versionPrefix = S.version
+            val versionLabel = remember(versionPrefix) {
+                try {
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    "$versionPrefix ${info.versionName}"
+                } catch (_: Exception) { "$versionPrefix —" }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(versionLabel, color = Muted, fontSize = 12.sp)
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
-        SettingsSectionHeader(Icons.Default.Info, S.about)
-        Spacer(Modifier.height(8.dp))
-        val context = LocalContext.current
-        val versionPrefix = S.version
-        val versionLabel = remember(versionPrefix) {
-            try {
-                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                "$versionPrefix ${info.versionName}"
-            } catch (_: Exception) { "$versionPrefix —" }
-        }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(versionLabel, color = Muted, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(24.dp))
     }
 }
 

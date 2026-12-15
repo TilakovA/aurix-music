@@ -50,11 +50,12 @@ class MusicPlaybackService : MediaSessionService() {
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_DISABLE_ID3_METADATA)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                300,
-                500
+                3_000,
+                8_000,
+                80,
+                80
             )
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractorsFactory))
