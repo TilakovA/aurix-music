@@ -74,6 +74,13 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          # The repo was renamed from aurix-music to nexar-music-player.
+          # GitHub transparently redirects plain git pushes to the new
+          # name (that's why the tag push above succeeds either way), but
+          # `gh`'s own repo resolution doesn't always follow that redirect,
+          # which made release creation fail with a false "tag not pushed"
+          # error. Pointing `gh` at the repo explicitly avoids that.
+          GH_REPO: TilakovA/nexar-music-player
         run: |
           gh release delete latest-debug --yes --cleanup-tag || true
           git tag -f latest-debug
