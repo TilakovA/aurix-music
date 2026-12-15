@@ -503,7 +503,7 @@ class MainActivity : ComponentActivity() {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.TRACK)
+            MediaStore.Audio.Media.TRACK, MediaStore.Audio.Media.DATE_ADDED)
         val found = mutableListOf<AudioTrack>()
         contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor ->
@@ -514,6 +514,7 @@ class MainActivity : ComponentActivity() {
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val dateAddedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 found += AudioTrack(id,
@@ -521,7 +522,8 @@ class MainActivity : ComponentActivity() {
                     cursor.getString(artistCol)?.takeIf(String::isNotBlank) ?: "Unknown artist",
                     cursor.getString(albumCol).orEmpty(), cursor.getLong(durationCol),
                     ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol),
-                    if (trackCol >= 0) cursor.getInt(trackCol) else 0)
+                    if (trackCol >= 0) cursor.getInt(trackCol) else 0,
+                    if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0L)
             }
         }
         tracks.clear(); tracks.addAll(found)
@@ -926,8 +928,12 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
             Text(S.recentlyAdded, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = onOpenLibrary) { Text(S.viewAll, color = Teal) }
         }
+        // "Recently added" means by date added to the device, not
+        // alphabetically — the master `tracks` list stays title-sorted for
+        // browsing, so this view is sorted separately just for this section.
+        val recent = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(30) }
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(tracks.take(30), key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
+            items(recent, key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
         }
     }
 }

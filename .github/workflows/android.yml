@@ -10,6 +10,13 @@ on:
 permissions:
   contents: write
 
+# Only one build/release per branch at a time - a second push while an
+# earlier run is still building would otherwise race it for the same
+# "latest-debug" release tag.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,28 +38,47 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      # Catches real resource/code issues (missing permissions, invalid
+      # references, deprecated APIs) without blocking the APK release on
+      # style-only warnings - surfaced in the job log and as an uploaded
+      # report to review, not a hard CI failure.
+      - name: Run Android Lint
+        continue-on-error: true
+        run: gradle --no-daemon lintDebug
+
+      - name: Upload Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK (CI artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: aurix-music-debug
+          name: nexar-music-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Rename APK for direct download
-        if: github.event_name == 'push'
-        run: cp app/build/outputs/apk/debug/app-debug.apk aurix-music-debug.apk
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: cp app/build/outputs/apk/debug/app-debug.apk nexar-music-debug.apk
 
       - name: Publish APK to a release (no zip wrapping)
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-debug --yes --cleanup-tag || true
           git tag -f latest-debug
           git push -f origin latest-debug
-          gh release create latest-debug aurix-music-debug.apk \
-            --title "AURIX MUSIC — latest debug build" \
-            --notes "Auto-built from commit ${{ github.sha }}. Download aurix-music-debug.apk directly below and install it (no zip extraction needed)." \
+          gh release create latest-debug nexar-music-debug.apk \
+            --title "Nexar Music — latest debug build" \
+            --notes "Auto-built from commit ${{ github.sha }}. Download nexar-music-debug.apk directly below and install it (no zip extraction needed)." \
             --prerelease

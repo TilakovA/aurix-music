@@ -31,7 +31,7 @@ Getting started
 The Android project structure is being prepared. Once the initial source code and Gradle configuration are committed:
 
 1. Clone this repository:
-   git clone https://github.com/TilakovA/aurix-music.git
+   git clone https://github.com/TilakovA/nexar-music-player.git
 2. Open the project folder in Android Studio.
 3. Allow Gradle to sync.
 4. Run the app on an Android device or emulator.
