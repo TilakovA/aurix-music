@@ -18,13 +18,18 @@ import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -68,6 +73,8 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -78,8 +85,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -90,9 +99,11 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.ExecutionException
@@ -161,7 +172,8 @@ private data class Strings(
     val sleepTimer: String, val turnOffTimer: String, val close: String, val sleepIn: String,
     val pausingIn: String, val minutesSuffix: String,
     val accessNeeded: String, val accessNeededBody: String, val grantAccess: String,
-    val version: String
+    val version: String,
+    val addToPlaylist: String, val deleteSong: String, val developedBy: String
 )
 
 private val EnglishStrings = Strings(
@@ -190,7 +202,8 @@ private val EnglishStrings = Strings(
     accessNeeded = "Access to your music is needed",
     accessNeededBody = "Nexar Music reads your device's audio files to build your library. Grant access to see your songs here.",
     grantAccess = "GRANT ACCESS",
-    version = "Version"
+    version = "Version",
+    addToPlaylist = "Add to playlist", deleteSong = "Delete from device", developedBy = "Developed by"
 )
 
 private val UzbekStrings = Strings(
@@ -219,7 +232,8 @@ private val UzbekStrings = Strings(
     accessNeeded = "Musiqalaringizga ruxsat kerak",
     accessNeededBody = "Nexar Music kutubxonangizni yaratish uchun qurilmangizdagi audio fayllarni o'qiydi. Qo'shiqlaringizni ko'rish uchun ruxsat bering.",
     grantAccess = "RUXSAT BERISH",
-    version = "Versiya"
+    version = "Versiya",
+    addToPlaylist = "Pleylistga qo'shish", deleteSong = "Qurilmadan o'chirish", developedBy = "Dasturchi"
 )
 
 private val LocalStrings = staticCompositionLocalOf { EnglishStrings }
@@ -240,6 +254,30 @@ class MainActivity : ComponentActivity() {
     private var notificationPermissionGranted by mutableStateOf(true)
     private var notificationPermissionDeniedOnce by mutableStateOf(false)
     private var shakeToSkipEnabled by mutableStateOf(false)
+    // Bumped whenever the activity is (re)launched by tapping the media
+    // notification, so the UI can jump straight to the Player screen.
+    private var openPlayerSignal by mutableIntStateOf(0)
+
+    private val deleteRequestLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == RESULT_OK) loadTracks()
+    }
+
+    /** Deletes a track from the device. On Android 11+ this goes through the
+     *  system's own confirmation dialog (MediaStore.createDeleteRequest), the
+     *  only way to delete another app's media file under scoped storage; on
+     *  older versions a direct delete is attempted and quietly ignored if the
+     *  OS refuses it. */
+    private fun deleteTrack(track: AudioTrack) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pendingIntent = MediaStore.createDeleteRequest(contentResolver, listOf(track.uri))
+            deleteRequestLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        } else {
+            try {
+                contentResolver.delete(track.uri, null, null)
+                loadTracks()
+            } catch (_: SecurityException) { }
+        }
+    }
 
     private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     private var lastShakeAt = 0L
@@ -329,6 +367,7 @@ class MainActivity : ComponentActivity() {
         notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         shakeToSkipEnabled = prefs.getBoolean("shake_to_skip", false)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_PLAYER, false) == true) openPlayerSignal++
 
         setContent {
             val systemDark = isSystemInDarkTheme()
@@ -366,11 +405,22 @@ class MainActivity : ComponentActivity() {
                         notificationPermissionGranted = notificationPermissionGranted,
                         onRequestNotificationAccess = { requestNotificationAccess() },
                         shakeToSkipEnabled = shakeToSkipEnabled,
-                        onShakeToSkipChange = { applyShakeToSkip(it) }
+                        onShakeToSkipChange = { applyShakeToSkip(it) },
+                        openPlayerSignal = openPlayerSignal,
+                        onDeleteTrack = { deleteTrack(it) }
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // The service launches the activity with FLAG_ACTIVITY_SINGLE_TOP, so
+        // tapping the notification while the app is already running comes
+        // through here instead of a fresh onCreate.
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) openPlayerSignal++
     }
 
     override fun onResume() {
@@ -480,7 +530,15 @@ class MainActivity : ComponentActivity() {
 
     private fun restorePlaybackIfReady() {
         val c = mediaController ?: return
-        if (tracks.isEmpty() || !restorePending) return
+        if (!restorePending) return
+        // The playback service may already be alive with a queue loaded —
+        // e.g. the activity was simply recreated (notification tap, task
+        // switch) while music kept playing in the background. Restoring the
+        // saved queue in that case would tear down what's already playing
+        // and restart it from a stale saved position, instead of just
+        // reconnecting to it.
+        if (c.mediaItemCount > 0) { restorePending = false; return }
+        if (tracks.isEmpty()) return
         restorePending = false
         val savedId = prefs.getLong("last_track_id", -1L)
         val index = tracks.indexOfFirst { it.id == savedId }
@@ -519,9 +577,13 @@ private fun NexarApp(
     themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit,
     appLanguage: AppLanguage, onLanguageChange: (AppLanguage) -> Unit,
     notificationPermissionGranted: Boolean, onRequestNotificationAccess: () -> Unit,
-    shakeToSkipEnabled: Boolean, onShakeToSkipChange: (Boolean) -> Unit
+    shakeToSkipEnabled: Boolean, onShakeToSkipChange: (Boolean) -> Unit,
+    openPlayerSignal: Int, onDeleteTrack: (AudioTrack) -> Unit
 ) {
     var page by remember { mutableStateOf("home") }
+    // Jumps to the Player screen whenever the activity was (re)launched from
+    // the media notification, without touching playback itself.
+    LaunchedEffect(openPlayerSignal) { if (openPlayerSignal > 0) page = "player" }
     var query by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
     var currentTitle by remember { mutableStateOf("") }
@@ -535,6 +597,7 @@ private fun NexarApp(
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
+    var addToPlaylistTrack by remember { mutableStateOf<AudioTrack?>(null) }
     val playlistTracks = remember { mutableStateMapOf<String, SnapshotStateList<Long>>() }
     LaunchedEffect(playlists.toList(), tracks.size) { playlists.forEach { name -> if (playlistTracks[name] == null) playlistTracks[name] = mutableStateListOf<Long>().also { it.addAll(onLoadPlaylist(name)) } } }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
@@ -642,7 +705,8 @@ private fun NexarApp(
             }
             when (page) {
                 "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan,
-                    onOpenAlbum = { selectedAlbum = it; page = "album" }, onOpenArtist = { selectedArtist = it; page = "artist" })
+                    onOpenAlbum = { selectedAlbum = it; page = "album" }, onOpenArtist = { selectedArtist = it; page = "artist" },
+                    onAddToPlaylist = { addToPlaylistTrack = it }, onDeleteTrack = onDeleteTrack)
                 "favorites" -> SavedScreen(tracks, favorites, playlists, ::playTrack, ::toggleFavorite,
                     onCreatePlaylist = { showPlaylistDialog = true }, onOpenPlaylist = { selectedPlaylist = it; page = "playlist" })
                 "playlist" -> {
@@ -710,6 +774,37 @@ private fun NexarApp(
                 }
                 showPlaylistDialog = false; playlistName = ""
             }) { Text(S.create) } }, dismissButton = { TextButton(onClick = { showPlaylistDialog = false }) { Text(S.cancel) } })
+    }
+    if (addToPlaylistTrack != null) {
+        val track = addToPlaylistTrack!!
+        AlertDialog(
+            onDismissRequest = { addToPlaylistTrack = null },
+            title = { Text(S.addToPlaylist) },
+            text = {
+                if (playlists.isEmpty()) {
+                    Text(S.noPlaylistsYet, color = Muted, fontSize = 13.sp)
+                } else {
+                    Column {
+                        playlists.forEach { name ->
+                            val state = playlistTracks[name] ?: mutableStateListOf<Long>().also { playlistTracks[name] = it }
+                            val isMember = track.id in state
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    if (isMember) state.remove(track.id) else state.add(track.id)
+                                    onSavePlaylist(name, state.toSet())
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = isMember, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Teal))
+                                Spacer(Modifier.width(8.dp))
+                                Text(name, color = White)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { addToPlaylistTrack = null }) { Text(S.close) } }
+        )
     }
     if (showSleepTimerDialog) {
         AlertDialog(
@@ -842,7 +937,8 @@ private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 @Composable
 private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (String) -> Unit, onPlay: (List<AudioTrack>, Int) -> Unit,
                           favorites: List<Long>, onFavorite: (Long) -> Unit, onRescan: () -> Unit,
-                          onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
+                          onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit,
+                          onAddToPlaylist: (AudioTrack) -> Unit, onDeleteTrack: (AudioTrack) -> Unit) {
     var tab by remember { mutableStateOf(LibraryTab.SONGS) }
     val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -860,7 +956,15 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         }
         if (tab == LibraryTab.SONGS) {
             Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-            LazyColumn { items(filtered, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(filtered, filtered.indexOf(track)) }, { onFavorite(track.id) }) } }
+            LazyColumn {
+                items(filtered, key = { it.id }) { track ->
+                    SwipeableLibraryRow(
+                        track = track, favorite = track.id in favorites,
+                        onClick = { onPlay(filtered, filtered.indexOf(track)) }, onFavorite = { onFavorite(track.id) },
+                        onAddToPlaylist = { onAddToPlaylist(track) }, onDelete = { onDeleteTrack(track) }
+                    )
+                }
+            }
         } else if (tab == LibraryTab.ALBUMS) {
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
                 .map { (name, list) -> Triple(name, list.first().artist, list.firstOrNull { t -> t.artworkUri != null }?.artworkUri ?: list.first().artworkUri) }
@@ -1075,6 +1179,7 @@ private fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(versionLabel, color = Muted, fontSize = 12.sp)
+                    Text("${S.developedBy} Anvarbek Tilakov", color = Muted, fontSize = 12.sp)
                 }
             }
         }
@@ -1184,6 +1289,58 @@ private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, 
         Column(Modifier.weight(1f)) { Text(track.title, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(track.artist, color = Muted, fontSize = 12.sp, maxLines = 1) }
         Text(formatTime(track.duration), color = Muted, fontSize = 11.sp)
         IconButton(onClick = onFavorite) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Teal else Muted) }
+    }
+}
+
+/** A Library row that reveals "add to playlist" and "delete" actions when
+ *  swiped left, instead of needing a separate menu button for them. */
+@Composable
+private fun SwipeableLibraryRow(
+    track: AudioTrack, favorite: Boolean,
+    onClick: () -> Unit, onFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit, onDelete: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val actionWidthPx = with(LocalDensity.current) { 112.dp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.matchParentSize(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = {
+                scope.launch { offsetX.animateTo(0f) }
+                onAddToPlaylist()
+            }, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Default.PlaylistAdd, S.addToPlaylist, tint = Teal)
+            }
+            IconButton(onClick = {
+                scope.launch { offsetX.animateTo(0f) }
+                onDelete()
+            }, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Default.Delete, S.deleteSong, tint = Color(0xFFE5556F))
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .background(Night)
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch { offsetX.snapTo((offsetX.value + delta).coerceIn(-actionWidthPx, 0f)) }
+                    },
+                    onDragStopped = {
+                        val target = if (offsetX.value < -actionWidthPx / 2) -actionWidthPx else 0f
+                        scope.launch { offsetX.animateTo(target) }
+                    }
+                )
+        ) {
+            TrackRow(track, favorite, onClick, onFavorite)
+        }
     }
 }
 

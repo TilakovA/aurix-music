@@ -24,6 +24,10 @@ import java.util.Locale
 private const val ACTION_TOGGLE_SHUFFLE = "com.aurix.music.TOGGLE_SHUFFLE"
 private const val ACTION_CYCLE_REPEAT = "com.aurix.music.CYCLE_REPEAT"
 
+/** Tells MainActivity to open straight on the Player screen instead of
+ *  wherever it last was, when launched by tapping the media notification. */
+const val EXTRA_OPEN_PLAYER = "com.aurix.music.OPEN_PLAYER"
+
 /**
  * Single playback engine. MediaSession exposes playback to Android's media
  * notification and lock screen, plus two custom buttons (shuffle, repeat)
@@ -118,6 +122,7 @@ class MusicPlaybackService : MediaSessionService() {
         // intent is treated as low priority and its notification gets hidden.
         val openAppIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+            putExtra(EXTRA_OPEN_PLAYER, true)
         }
         val sessionActivityPendingIntent = openAppIntent?.let {
             PendingIntent.getActivity(
