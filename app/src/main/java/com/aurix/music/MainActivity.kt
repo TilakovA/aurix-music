@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -373,6 +375,16 @@ class MainActivity : ComponentActivity() {
             val systemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.SYSTEM -> systemDark }
             val palette = if (isDark) DarkPalette else LightPalette
+            // The status bar's own clock/battery icons default to light
+            // (white) - fine over our dark background, invisible over the
+            // light one. Flip them to dark icons whenever the light theme
+            // is active.
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+            }
             val colorScheme = if (isDark) {
                 darkColorScheme(background = palette.background, surface = palette.panel, primary = palette.accent, onBackground = palette.onBackground, onSurface = palette.onBackground)
             } else {
