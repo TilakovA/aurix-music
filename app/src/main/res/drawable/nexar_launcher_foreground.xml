@@ -5,32 +5,43 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Five-bar equalizer mark. Every point stays within roughly ±28dp of
-         center (54,54), well inside the 33dp adaptive-icon safe zone, so it
-         isn't clipped by circle/squircle/rounded-square launcher masks. -->
-    <path android:pathData="M26.5,44 L33.5,44 L33.5,64 L26.5,64 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:angle="90" android:startColor="#8CFFEA" android:endColor="#20B79F" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M38.5,37 L45.5,37 L45.5,71 L38.5,71 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:angle="90" android:startColor="#8CFFEA" android:endColor="#20B79F" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M50.5,30 L57.5,30 L57.5,78 L50.5,78 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:angle="90" android:startColor="#8CFFEA" android:endColor="#20B79F" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M62.5,37 L69.5,37 L69.5,71 L62.5,71 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:angle="90" android:startColor="#8CFFEA" android:endColor="#20B79F" />
-        </aapt:attr>
-    </path>
-    <path android:pathData="M74.5,44 L81.5,44 L81.5,64 L74.5,64 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:angle="90" android:startColor="#8CFFEA" android:endColor="#20B79F" />
-        </aapt:attr>
-    </path>
+    <!-- Two overlapping rounded-triangle "pick" lobes, 180 degrees apart,
+         matching the in-app NexarMark brand mark. Stays within the 66dp
+         (±33dp from center) adaptive-icon safe zone. -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-12">
+        <path android:pathData="M49,30.66 Q54,22 59,30.66 L76.71,61.34 Q81.71,70 71.71,70 L36.29,70 Q26.29,70 31.29,61.34 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="26"
+                    android:startY="22"
+                    android:endX="82"
+                    android:endY="70"
+                    android:startColor="#9B6BFF"
+                    android:endColor="#6C3CE9" />
+            </aapt:attr>
+        </path>
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="168">
+        <path android:pathData="M49,30.66 Q54,22 59,30.66 L76.71,61.34 Q81.71,70 71.71,70 L36.29,70 Q26.29,70 31.29,61.34 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="26"
+                    android:startY="22"
+                    android:endX="82"
+                    android:endY="70"
+                    android:startColor="#5CD6FF"
+                    android:endColor="#2F7BFF" />
+            </aapt:attr>
+        </path>
+    </group>
+
+    <!-- White music-note glyph, centered -->
+    <group android:pivotX="12" android:pivotY="12" android:scaleX="1.6" android:scaleY="1.6"
+        android:translateX="42" android:translateY="42">
+        <path
+            android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55c-2.21,0 -4,1.79 -4,4s1.79,4 4,4s4,-1.79 4,-4V7h4V3H12z"
+            android:fillColor="#FFFFFF" />
+    </group>
 </vector>

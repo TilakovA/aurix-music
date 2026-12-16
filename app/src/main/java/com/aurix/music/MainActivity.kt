@@ -23,7 +23,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +79,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -82,8 +87,10 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -115,21 +122,24 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 /** One place holding every color the UI uses, so switching day/night mode
  *  re-themes the whole app instead of just the system chrome. */
 private data class AppPalette(
-    val background: Color, val panel: Color, val accent: Color, val muted: Color,
+    val background: Color, val panel: Color, val accent: Color, val accent2: Color, val muted: Color,
     val onBackground: Color, val navBar: Color, val miniPlayerBg: Color,
     val heroStart: Color, val heroEnd: Color, val isDark: Boolean
 )
 
+// Blue/purple, matching the app logo's gradient "pick" mark (NexarMark) -
+// `accent` is the logo's blue lobe, `accent2` its purple lobe, used together
+// wherever the UI wants a brand gradient (the hero card, the splash screen).
 private val DarkPalette = AppPalette(
-    background = Color(0xFF070B14), panel = Color(0xFF141C2B), accent = Color(0xFF55E5CE),
+    background = Color(0xFF070B14), panel = Color(0xFF141C2B), accent = Color(0xFF4FACFE), accent2 = Color(0xFF9B6BFF),
     muted = Color(0xFF91A0BA), onBackground = Color(0xFFF4F7FF), navBar = Color(0xFF0D1421),
-    miniPlayerBg = Color(0xFF182333), heroStart = Color(0xFF173B48), heroEnd = Color(0xFF25264A),
+    miniPlayerBg = Color(0xFF182333), heroStart = Color(0xFF163A66), heroEnd = Color(0xFF2E1F5E),
     isDark = true
 )
 private val LightPalette = AppPalette(
-    background = Color(0xFFF6F8FC), panel = Color(0xFFE7ECF4), accent = Color(0xFF0E9C86),
+    background = Color(0xFFF6F8FC), panel = Color(0xFFE7ECF4), accent = Color(0xFF2F6FED), accent2 = Color(0xFF8B5CF6),
     muted = Color(0xFF5C6B82), onBackground = Color(0xFF10131C), navBar = Color(0xFFFFFFFF),
-    miniPlayerBg = Color(0xFFEAF0F7), heroStart = Color(0xFFBFEAEA), heroEnd = Color(0xFFD9D6F2),
+    miniPlayerBg = Color(0xFFEAF0F7), heroStart = Color(0xFFCFE2FF), heroEnd = Color(0xFFE2D9F9),
     isDark = false
 )
 private val LocalPalette = staticCompositionLocalOf { DarkPalette }
@@ -140,6 +150,7 @@ private val LocalPalette = staticCompositionLocalOf { DarkPalette }
 private val Night: Color @Composable get() = LocalPalette.current.background
 private val Panel: Color @Composable get() = LocalPalette.current.panel
 private val Teal: Color @Composable get() = LocalPalette.current.accent
+private val Accent2: Color @Composable get() = LocalPalette.current.accent2
 private val Muted: Color @Composable get() = LocalPalette.current.muted
 private val White: Color @Composable get() = LocalPalette.current.onBackground
 private val NavBarBg: Color @Composable get() = LocalPalette.current.navBar
@@ -406,6 +417,11 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = colorScheme) {
                 CompositionLocalProvider(LocalPalette provides palette, LocalStrings provides strings) {
+                  // The app underneath is composed immediately (so it's ready
+                  // the instant the splash fades), with the splash's own
+                  // entrance animation playing on top of it.
+                  var showSplash by remember { mutableStateOf(true) }
+                  Box(Modifier.fillMaxSize()) {
                     NexarApp(
                         tracks = tracks,
                         controller = mediaController,
@@ -430,6 +446,13 @@ class MainActivity : ComponentActivity() {
                         openPlayerSignal = openPlayerSignal,
                         onDeleteTrack = { deleteTrack(it) }
                     )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut(tween(420))
+                    ) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    }
+                  }
                 }
             }
         }
@@ -477,6 +500,7 @@ class MainActivity : ComponentActivity() {
     private fun savePlaylistNames(names: List<String>) { prefs.edit().putStringSet("playlist_names", names.toSet()).apply() }
     private fun savePlaylist(name: String, ids: Set<Long>) { prefs.edit().putStringSet("playlist_$name", ids.map(Long::toString).toSet()).apply() }
 
+    @OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun connectController() {
         val token = SessionToken(this, ComponentName(this, MusicPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
@@ -1432,6 +1456,7 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
     }
 }
 
+@Suppress("ProduceStateDoesNotAssignValue") // false positive: value is assigned via withContext's return
 @Composable
 private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -1452,19 +1477,79 @@ private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
 
 private fun formatTime(ms: Long): String { val total = (ms.coerceAtLeast(0L) / 1000L).toInt(); return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60) }
 
+// The exact rounded-triangle silhouette used both here and in the launcher
+// icon (nexar_launcher_foreground.xml) - two copies of it, rotated 180°
+// apart, overlapping to form the six-lobed "pick" mark. Coordinates are in a
+// 108-unit design space (matching the adaptive-icon canvas) and scaled to
+// whatever size this is drawn at.
+private fun nexarMarkPath(scale: Float): Path = Path().apply {
+    moveTo(49f * scale, 30.66f * scale)
+    quadraticBezierTo(54f * scale, 22f * scale, 59f * scale, 30.66f * scale)
+    lineTo(76.71f * scale, 61.34f * scale)
+    quadraticBezierTo(81.71f * scale, 70f * scale, 71.71f * scale, 70f * scale)
+    lineTo(36.29f * scale, 70f * scale)
+    quadraticBezierTo(26.29f * scale, 70f * scale, 31.29f * scale, 61.34f * scale)
+    close()
+}
+
 @Composable
 private fun NexarMark(modifier: Modifier = Modifier) {
-    Box(modifier.clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF214B58), Color(0xFF11192B)))), contentAlignment = Alignment.Center) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(0.35f, 0.65f, 1f, 0.65f, 0.35f).forEach { factor ->
-                Box(
-                    Modifier
-                        .width(6.dp)
-                        .fillMaxHeight(factor * 0.6f)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Teal)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val scale = size.minDimension / 108f
+            val mark = nexarMarkPath(scale)
+            val pivot = Offset(54f * scale, 54f * scale)
+            val gradientStart = Offset(26f * scale, 22f * scale)
+            val gradientEnd = Offset(82f * scale, 70f * scale)
+            rotate(-12f, pivot) {
+                drawPath(
+                    mark,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF9B6BFF), Color(0xFF6C3CE9)),
+                        start = gradientStart, end = gradientEnd
+                    )
                 )
             }
+            rotate(168f, pivot) {
+                drawPath(
+                    mark,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF5CD6FF), Color(0xFF2F7BFF)),
+                        start = gradientStart, end = gradientEnd
+                    )
+                )
+            }
+        }
+        Icon(Icons.Filled.MusicNote, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f))
+    }
+}
+
+/** The animated entrance screen shown for a moment on every cold start,
+ *  before the Home screen takes over - the logo scales/fades in, lingers
+ *  briefly, then this whole screen fades out to reveal the app underneath
+ *  (already composed, so there's no pop-in once it does). */
+@Composable
+private fun SplashScreen(onFinished: () -> Unit) {
+    val scale = remember { Animatable(0.6f) }
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        alpha.animateTo(1f, tween(380))
+        scale.animateTo(1f, tween(520, easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)))
+        delay(500)
+        onFinished()
+    }
+    Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            NexarMark(
+                Modifier
+                    .size(96.dp)
+                    .graphicsLayer { scaleX = scale.value; scaleY = scale.value; this.alpha = alpha.value }
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "Nexar Music", color = Teal, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.graphicsLayer { this.alpha = alpha.value }
+            )
         }
     }
 }
