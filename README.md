@@ -110,14 +110,14 @@ Independent Android developer and creator of NEXAR MUSIC.
 
 📄 License
 
-No open-source license has been selected yet. All rights are reserved by the repository owner.
+NEXAR MUSIC is proprietary software.
 
----
+Copyright © 2026 Anvarbek Tilakov. All Rights Reserved.
 
-<p align="center">NEXAR MUSIC
+The original source code, application design, branding, graphics, and documentation are protected by the proprietary license included in this repository.
 
-Your music. Your space.
+No permission is granted to copy, modify, redistribute, or commercially use the proprietary contents without prior written permission from the copyright owner.
 
-Made with ❤️ by Anvarbek Tilakov.
+Third-party libraries and dependencies remain subject to their respective licenses.
 
-</p>
+See the "LICENSE" (LICENSE) file for the complete license terms.
