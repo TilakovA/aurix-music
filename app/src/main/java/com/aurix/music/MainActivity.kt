@@ -1559,14 +1559,14 @@ private fun SplashScreen(onFinished: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    listOf(lerp(bg, accent2, 0.22f), lerp(bg, accent, 0.10f), bg),
-                    radius = 900f
+                    listOf(lerp(bg, accent2, 0.26f), lerp(bg, accent, 0.12f), bg),
+                    radius = 1100f
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val p = lobes.value
                     val canvasScale = size.minDimension / 108f
@@ -1608,9 +1608,9 @@ private fun SplashScreen(onFinished: () -> Unit) {
                         .graphicsLayer { scaleX = note.value; scaleY = note.value; alpha = note.value }
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
-                "Nexar Music", color = Teal, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                "Nexar Music", color = Teal, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.graphicsLayer { this.alpha = note.value }
             )
         }
