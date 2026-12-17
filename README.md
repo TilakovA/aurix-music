@@ -1,53 +1,123 @@
-NEXAR MUSIC
+🎵 NEXAR MUSIC
 
-A modern Android music player focused on a clean listening experience, reliable playback, and thoughtful controls.
+Your music. Your space.
 
-«Project status: Initial development. Features listed in the roadmap are planned and are not yet available unless implemented in the source code.»
+A modern Android music player designed for a clean, elegant, and comfortable listening experience.
 
-Overview
+NEXAR MUSIC brings your local music library together with a beautiful interface, smooth playback, and useful music controls.
 
-NEXAR MUSIC is being built from the ground up for Android using Kotlin and Jetpack Compose. The goal is to provide a fast, elegant local music player with dependable background playback and useful playback controls.
+<p align="center">Feel every beat.
 
-Planned features
+</p>---
 
-- [ ] Modern interface built with Jetpack Compose
-- [ ] Scan and browse audio files stored on the device
-- [ ] Play, pause, next, and previous controls
-- [ ] Background playback
-- [ ] Playback notification and lock-screen controls
-- [ ] Shuffle, repeat-one, and repeat-all modes
-- [ ] Search and playlists
-- [ ] GitHub Actions workflow for building an APK
+✨ Features
 
-Tech stack
+- 🎧 Local Music Library — Discover and browse music stored on your device.
+- ▶️ Music Playback — Play, pause, skip, and control your music.
+- 🔔 Background Playback — Continue listening while using other apps.
+- 🎛️ Media Controls — Control playback from Android notifications and the lock screen.
+- 🔀 Shuffle Mode — Play songs in random order.
+- 🔁 Repeat Modes — Repeat all songs, repeat one song, or turn repeat off.
+- 🔍 Smart Search — Find songs, artists, and albums in your library.
+- 💿 Music Library — Browse songs, albums, and artists.
+- ❤️ Favorites — Save your favorite tracks.
+- 📂 Playlists — Create and manage your own playlists.
+- 🌗 Theme Customization — Choose Light, Dark, or System theme.
+- 🌍 Language Support — English and Uzbek, with system language support.
+- ⏱️ Sleep Timer — Automatically stop playback after a selected time.
+- 📱 Shake to Skip — Shake your phone to skip to the next track.
+- ⚙️ Settings — Customize your listening experience.
 
-- Language: Kotlin
-- UI: Jetpack Compose
-- Platform: Android
-- Build system: Gradle
+🛠️ Technology Stack
 
-Getting started
+Technology| Purpose
+Kotlin| Main programming language
+Jetpack Compose| Modern Android UI
+Material 3| Interface components
+AndroidX Media3| Audio playback and media sessions
+ExoPlayer| Music playback engine
+Gradle| Build system
+GitHub Actions| Automated Android builds
 
-The Android project structure is being prepared. Once the initial source code and Gradle configuration are committed:
+📱 Requirements
 
-1. Clone this repository:
-   git clone https://github.com/TilakovA/nexar-music-player.git
-2. Open the project folder in Android Studio.
-3. Allow Gradle to sync.
-4. Run the app on an Android device or emulator.
+- Android 8.0 (API 26) or newer.
+- Permission to access local audio files.
+- Notification permission on Android 13 and newer for media notifications.
 
-Development principles
+📥 Download
 
-- Build the application from a clean foundation.
-- Keep playback logic separate from the user interface.
-- Make changes incrementally and keep the project maintainable.
-- Update documentation to reflect the actual implementation.
-- Do not claim a feature is complete until it has been implemented and checked.
+Latest development build:
 
-Contributing
+"Download NEXAR MUSIC APK" (https://github.com/TilakovA/nexar-music-player/releases/download/latest-debug/nexar-music-debug.apk)
 
-This repository is currently maintained as the NEXAR MUSIC project. Suggestions and bug reports are welcome through GitHub Issues.
+"View all releases" (https://github.com/TilakovA/nexar-music-player/releases)
 
-License
+«Note: The currently published APK is a debug build intended for testing. It is not an official production release.»
 
-A license has not been selected yet. Until one is added, all rights are reserved by the repository owner.
+🚀 Installation
+
+1. Download the APK from GitHub Releases.
+2. Open the downloaded APK file.
+3. Allow installation from this source if Android requests it.
+4. Install NEXAR MUSIC.
+5. Grant audio and notification permissions when requested.
+6. Enjoy your music!
+
+🧪 Development
+
+NEXAR MUSIC is developed using Kotlin and Jetpack Compose.
+
+To work with the source code:
+
+1. Clone the repository.
+2. Open the project in Android Studio.
+3. Allow Android Studio to configure and synchronize Gradle.
+4. Build and run the application on an Android device or emulator.
+
+git clone https://github.com/TilakovA/nexar-music-player.git
+
+🔄 Build Status
+
+""Android CI" (https://github.com/TilakovA/nexar-music-player/actions/workflows/android.yml/badge.svg)" (https://github.com/TilakovA/nexar-music-player/actions/workflows/android.yml)
+
+Automated builds and unit tests are handled through GitHub Actions.
+
+🗺️ Roadmap
+
+- [x] Android application foundation
+- [x] Local music library
+- [x] Background playback
+- [x] Notification media controls
+- [x] Shuffle and repeat modes
+- [x] Light and Dark themes
+- [x] English and Uzbek languages
+- [x] Favorites and playlists
+- [x] Search functionality
+- [x] Sleep timer
+- [ ] Production-ready signed release
+- [ ] Further performance and compatibility improvements
+- [ ] Public app distribution
+
+👨‍💻 Developer
+
+Anvarbek Tilakov
+
+Independent Android developer and creator of NEXAR MUSIC.
+
+- GitHub: "@TilakovA" (https://github.com/TilakovA)
+- Repository: "NEXAR MUSIC" (https://github.com/TilakovA/nexar-music-player)
+
+📄 License
+
+No open-source license has been selected yet. All rights are reserved by the repository owner.
+
+---
+
+<p align="center">NEXAR MUSIC
+
+Your music. Your space.
+
+Made with ❤️ by Anvarbek Tilakov.
+
+</p>
