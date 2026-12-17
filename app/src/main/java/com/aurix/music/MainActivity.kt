@@ -23,7 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,6 +105,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -500,7 +501,7 @@ class MainActivity : ComponentActivity() {
     private fun savePlaylistNames(names: List<String>) { prefs.edit().putStringSet("playlist_names", names.toSet()).apply() }
     private fun savePlaylist(name: String, ids: Set<Long>) { prefs.edit().putStringSet("playlist_$name", ids.map(Long::toString).toSet()).apply() }
 
-    @OptIn(androidx.media3.common.util.UnstableApi::class)
+    @OptIn(UnstableApi::class)
     private fun connectController() {
         val token = SessionToken(this, ComponentName(this, MusicPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
@@ -1525,30 +1526,47 @@ private fun NexarMark(modifier: Modifier = Modifier) {
 }
 
 /** The animated entrance screen shown for a moment on every cold start,
- *  before the Home screen takes over - the logo scales/fades in, lingers
- *  briefly, then this whole screen fades out to reveal the app underneath
- *  (already composed, so there's no pop-in once it does). */
+ *  before the Home screen takes over. Kept small and quick on purpose: a
+ *  compact logo gently fades and eases up to full size (no bounce - a
+ *  calm, "silliq" motion rather than a flashy one), briefly settles, then
+ *  this whole screen fades out to reveal the app underneath (already
+ *  composed, so there's no pop-in once it does). The backdrop is a soft
+ *  radial blend of the app's own blue/purple accents so the entrance
+ *  reads as part of the app rather than a separate splash graphic. */
 @Composable
 private fun SplashScreen(onFinished: () -> Unit) {
-    val scale = remember { Animatable(0.6f) }
+    val accent = Teal
+    val accent2 = Accent2
+    val bg = Night
+    val scale = remember { Animatable(0.88f) }
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        alpha.animateTo(1f, tween(380))
-        scale.animateTo(1f, tween(520, easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)))
-        delay(500)
+        alpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        scale.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+        delay(360)
         onFinished()
     }
-    Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    listOf(lerp(bg, accent2, 0.22f), lerp(bg, accent, 0.10f), bg),
+                    radius = 900f
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             NexarMark(
                 Modifier
-                    .size(96.dp)
+                    .size(64.dp)
                     .graphicsLayer { scaleX = scale.value; scaleY = scale.value; this.alpha = alpha.value }
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
-                "Nexar Music", color = Teal, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.graphicsLayer { this.alpha = alpha.value }
+                "Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.graphicsLayer { this.alpha = alpha.value * 0.85f }
             )
         }
     }
