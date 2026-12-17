@@ -115,6 +115,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -525,13 +526,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Called automatically once audio access is granted - every cold start
+     *  for a returning user who already granted audio access before. Must
+     *  NOT just re-launch the system dialog unconditionally: previously it
+     *  did, so a user who denied notification access once kept getting the
+     *  prompt again on every single app open instead of only once.
+     *  shouldShowRequestPermissionRationale survives process death (it's
+     *  tracked by the OS, not this app), so it's what reliably tells us
+     *  "already asked, already said no" across cold starts. */
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < 33) { notificationPermissionGranted = true; return }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            notificationPermissionGranted = true
-        } else {
-            notificationPermissionGranted = false
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        when {
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED ->
+                notificationPermissionGranted = true
+            ActivityCompat.shouldShowRequestPermissionRationale(this, permission) || notificationPermissionDeniedOnce ->
+                notificationPermissionGranted = false
+            else -> {
+                notificationPermissionGranted = false
+                notificationPermission.launch(permission)
+            }
         }
     }
 
@@ -552,7 +566,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Scans the whole MediaStore audio table, which can be slow on a phone
+    // with a large library - doing that query on the main thread risked an
+    // ANR (app freezing/"not responding") while it ran. The query itself now
+    // runs on Dispatchers.IO, and only the quick state-list update and the
+    // playback-restore check happen back on the main thread.
     private fun loadTracks() {
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) { queryTracksFromMediaStore() }
+            tracks.clear(); tracks.addAll(found)
+            restorePlaybackIfReady()
+        }
+    }
+
+    private fun queryTracksFromMediaStore(): List<AudioTrack> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
@@ -579,8 +606,7 @@ class MainActivity : ComponentActivity() {
                     if (dateAddedCol >= 0) cursor.getLong(dateAddedCol) else 0L)
             }
         }
-        tracks.clear(); tracks.addAll(found)
-        restorePlaybackIfReady()
+        return found
     }
 
     private fun restorePlaybackIfReady() {
