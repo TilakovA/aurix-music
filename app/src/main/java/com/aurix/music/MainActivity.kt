@@ -87,6 +87,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
@@ -736,28 +737,26 @@ private fun NexarApp(
 
     Scaffold(containerColor = Night, bottomBar = {
         if (audioPermissionGranted) {
-            Column {
-                if (currentTrackId != null && page != "player") {
-                    MiniPlayer(currentTitle, currentArtist, playing, currentArtwork,
-                        onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
-                        onNext = { controller?.seekToNextMediaItem() })
-                }
-                NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
-                    listOf("home" to S.navHome, "library" to S.navLibrary, "favorites" to S.navSaved, "player" to S.navPlayer).forEach { (key, label) ->
-                        NavigationBarItem(selected = page == key, onClick = { page = key },
-                            icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
-                            label = { Text(label, fontSize = 9.sp) })
-                    }
+            NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
+                listOf("home" to S.navHome, "library" to S.navLibrary, "favorites" to S.navSaved, "player" to S.navPlayer).forEach { (key, label) ->
+                    NavigationBarItem(selected = page == key, onClick = { page = key },
+                        icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
+                        label = { Text(label, fontSize = 9.sp) })
                 }
             }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().background(Night).padding(padding)) {
-            if (!audioPermissionGranted) {
-                PermissionScreen(onRequestAudioAccess)
-                return@Column
-            }
-            when (page) {
+        // The content fills the whole area above the nav bar (so a screen's
+        // own scrolling list can use all of it), and the mini player floats
+        // over the bottom of that content as an overlay, rather than being
+        // stacked in a column that would shrink the content's viewport.
+        Box(Modifier.fillMaxSize().background(Night).padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
+                if (!audioPermissionGranted) {
+                    PermissionScreen(onRequestAudioAccess)
+                    return@Column
+                }
+                when (page) {
                 "library" -> LibraryScreen(tracks, query, { query = it }, ::playTrack, favorites, ::toggleFavorite, onRescan,
                     onOpenAlbum = { selectedAlbum = it; page = "album" }, onOpenArtist = { selectedArtist = it; page = "artist" },
                     onAddToPlaylist = { addToPlaylistTrack = it }, onDeleteTrack = onDeleteTrack)
@@ -814,6 +813,15 @@ private fun NexarApp(
                 )
                 else -> HomeScreen(tracks, currentArtwork, ::playTrack, onOpenLibrary = { page = "library" },
                     favoritesCount = favorites.size, onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
+                }
+            }
+            if (audioPermissionGranted && currentTrackId != null && page != "player") {
+                MiniPlayer(
+                    currentTitle, currentArtist, playing, currentArtwork,
+                    onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
+                    onNext = { controller?.seekToNextMediaItem() },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }
@@ -984,7 +992,10 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         // alphabetically — the master `tracks` list stays title-sorted for
         // browsing, so this view is sorted separately just for this section.
         val recent = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(30) }
-        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(
+            state = listState, verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(bottom = 90.dp)
+        ) {
             items(recent, key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
         }
     }
@@ -1014,7 +1025,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         }
         if (tab == LibraryTab.SONGS) {
             Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-            LazyColumn {
+            LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                 items(filtered, key = { it.id }) { track ->
                     SwipeableLibraryRow(
                         track = track, favorite = track.id in favorites,
@@ -1027,7 +1038,11 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
                 .map { (name, list) -> Triple(name, list.first().artist, list.firstOrNull { t -> t.artworkUri != null }?.artworkUri ?: list.first().artworkUri) }
                 .sortedBy { it.first }
-            LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 90.dp)
+            ) {
                 gridItems(albums, key = { it.first }) { (name, artist, art) ->
                     Column(Modifier.clickable { onOpenAlbum(name) }) {
                         AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -1040,7 +1055,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         } else {
             val artists = filtered.filter { it.artist.isNotBlank() }.groupBy { it.artist }
                 .map { (name, list) -> name to list.size }.sortedBy { it.first }
-            LazyColumn {
+            LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                 items(artists, key = { it.first }) { (name, count) ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpenArtist(name) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1C6C70), Color(0xFF41336F)))), contentAlignment = Alignment.Center) {
@@ -1070,7 +1085,9 @@ private fun PlaylistScreen(
         Text(name, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("${memberTracks.size} ${S.songsInPlaylistSuffix}", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.weight(1f, fill = false)) {
+        // Capped (rather than wrap-content) so it can't eat into the add-
+        // songs list below; it scrolls on its own if the playlist grows.
+        LazyColumn(Modifier.weight(0.35f)) {
             if (memberTracks.isEmpty()) {
                 item { Text(S.noSongsHereYet, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
             }
@@ -1088,7 +1105,10 @@ private fun PlaylistScreen(
             placeholder = { Text(S.searchYourLibrary, color = Muted) }, singleLine = true, shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White)
         )
-        LazyColumn(Modifier.weight(1f, fill = false)) {
+        // Takes up the rest of the screen (not just wrap-content), so the
+        // browsing/adding view is as big as possible; bottom padding keeps
+        // the last rows from sitting directly under the floating mini player.
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 90.dp)) {
             items(addCandidates, key = { it.id }) { track ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { TrackRow(track, track.id in favorites, { onPlay(allTracks, allTracks.indexOf(track)) }, { onFavorite(track.id) }) }
@@ -1267,7 +1287,7 @@ private fun QueueScreen(
         if (items.isEmpty()) {
             Text(S.nothingQueuedYet, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
         }
-        LazyColumn(state = listState) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 90.dp)) {
             itemsIndexed(items) { index, item ->
                 val playingNow = index == currentIndex
                 Row(
@@ -1320,7 +1340,7 @@ private fun SavedScreen(
         Text(S.favoritesKicker, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Text("${favoriteTracks.size} ${S.songsCount}", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
-        LazyColumn {
+        LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
             items(favoriteTracks, key = { it.id }) { track ->
                 TrackRow(track, track.id in favorites, { onPlay(favoriteTracks, favoriteTracks.indexOf(track)) }, { onFavorite(track.id) })
             }
@@ -1335,7 +1355,7 @@ private fun TrackCollection(kicker: String, heading: String, list: List<AudioTra
         Spacer(Modifier.height(24.dp)); Text(kicker, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(heading, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("${list.size} ${S.songsCount}", color = Muted, fontSize = 12.sp)
-        LazyColumn { items(list, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(list, list.indexOf(track)) }, { onFavorite(track.id) }) } }
+        LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) { items(list, key = { it.id }) { track -> TrackRow(track, track.id in favorites, { onPlay(list, list.indexOf(track)) }, { onFavorite(track.id) }) } }
     }
 }
 
@@ -1403,9 +1423,10 @@ private fun SwipeableLibraryRow(
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
+private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(elevation = 12.dp, shape = RoundedCornerShape(percent = 50))
             .clip(RoundedCornerShape(percent = 50)).background(MiniPlayerBg)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
