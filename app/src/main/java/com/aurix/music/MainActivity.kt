@@ -263,6 +263,12 @@ internal const val SHAKE_COOLDOWN_MS = 1000L
 internal fun gForce(x: Float, y: Float, z: Float): Double =
     sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
 
+// Media3's SessionToken/MediaController APIs used in connectController() are
+// part of its unstable surface (same reasoning as MusicPlaybackService) -
+// annotating the whole class, rather than just that one function, means any
+// caller inside MainActivity (onCreate, onNewIntent, ...) doesn't also need
+// its own opt-in just to call it.
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<AudioTrack>()
     private var mediaController by mutableStateOf<MediaController?>(null)
@@ -501,7 +507,6 @@ class MainActivity : ComponentActivity() {
     private fun savePlaylistNames(names: List<String>) { prefs.edit().putStringSet("playlist_names", names.toSet()).apply() }
     private fun savePlaylist(name: String, ids: Set<Long>) { prefs.edit().putStringSet("playlist_$name", ids.map(Long::toString).toSet()).apply() }
 
-    @UnstableApi
     private fun connectController() {
         val token = SessionToken(this, ComponentName(this, MusicPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
