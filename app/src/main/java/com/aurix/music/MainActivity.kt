@@ -91,6 +91,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -1531,24 +1532,26 @@ private fun NexarMark(modifier: Modifier = Modifier) {
 }
 
 /** The animated entrance screen shown for a moment on every cold start,
- *  before the Home screen takes over. Kept small and quick on purpose: a
- *  compact logo gently fades and eases up to full size (no bounce - a
- *  calm, "silliq" motion rather than a flashy one), briefly settles, then
- *  this whole screen fades out to reveal the app underneath (already
- *  composed, so there's no pop-in once it does). The backdrop is a soft
- *  radial blend of the app's own blue/purple accents so the entrance
- *  reads as part of the app rather than a separate splash graphic. */
+ *  before the Home screen takes over. Rather than just fading/scaling the
+ *  finished mark in, the two brand-color lobes spin in from opposite
+ *  directions and converge into the final "pick" shape, then the white
+ *  note glyph pops in on top - a bigger, more distinctive motion than a
+ *  plain fade. The screen then fades out to reveal the app underneath
+ *  (already composed, so there's no pop-in once it does). The backdrop is
+ *  a soft radial blend of the app's own blue/purple accents so the
+ *  entrance reads as part of the app rather than a separate splash
+ *  graphic. */
 @Composable
 private fun SplashScreen(onFinished: () -> Unit) {
     val accent = Teal
     val accent2 = Accent2
     val bg = Night
-    val scale = remember { Animatable(0.88f) }
-    val alpha = remember { Animatable(0f) }
+    val lobes = remember { Animatable(0f) }
+    val note = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        alpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
-        scale.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
-        delay(360)
+        lobes.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+        note.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        delay(420)
         onFinished()
     }
     Box(
@@ -1563,15 +1566,52 @@ private fun SplashScreen(onFinished: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            NexarMark(
-                Modifier
-                    .size(64.dp)
-                    .graphicsLayer { scaleX = scale.value; scaleY = scale.value; this.alpha = alpha.value }
-            )
-            Spacer(Modifier.height(12.dp))
+            Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val p = lobes.value
+                    val canvasScale = size.minDimension / 108f
+                    val mark = nexarMarkPath(canvasScale)
+                    val pivot = Offset(54f * canvasScale, 54f * canvasScale)
+                    val gradientStart = Offset(26f * canvasScale, 22f * canvasScale)
+                    val gradientEnd = Offset(82f * canvasScale, 70f * canvasScale)
+                    val lobeAlpha = p
+                    val lobeScale = 0.55f + 0.45f * p
+                    // Each lobe spins in from 220° away and settles into its
+                    // final resting rotation (-12° / 168°, same as NexarMark).
+                    val angle1 = -12f - 220f * (1f - p)
+                    val angle2 = 168f + 220f * (1f - p)
+                    scale(lobeScale, lobeScale, pivot) {
+                        rotate(angle1, pivot) {
+                            drawPath(
+                                mark,
+                                brush = Brush.linearGradient(
+                                    listOf(Color(0xFF9B6BFF).copy(alpha = lobeAlpha), Color(0xFF6C3CE9).copy(alpha = lobeAlpha)),
+                                    start = gradientStart, end = gradientEnd
+                                )
+                            )
+                        }
+                        rotate(angle2, pivot) {
+                            drawPath(
+                                mark,
+                                brush = Brush.linearGradient(
+                                    listOf(Color(0xFF5CD6FF).copy(alpha = lobeAlpha), Color(0xFF2F7BFF).copy(alpha = lobeAlpha)),
+                                    start = gradientStart, end = gradientEnd
+                                )
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    Icons.Filled.MusicNote, null, tint = Color.White,
+                    modifier = Modifier
+                        .fillMaxSize(0.4f)
+                        .graphicsLayer { scaleX = note.value; scaleY = note.value; alpha = note.value }
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             Text(
-                "Nexar Music", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.graphicsLayer { this.alpha = alpha.value * 0.85f }
+                "Nexar Music", color = Teal, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.graphicsLayer { this.alpha = note.value }
             )
         }
     }
