@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Keeps Gradle/Kotlin/AndroidX/Media3 dependency versions (app/build.gradle.kts,
+  # build.gradle.kts, gradle/libs.versions.toml if present) monitored for updates
+  # and known vulnerabilities, and opens a PR when one is available.
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+
+  # Keeps the GitHub Actions used in .github/workflows (checkout, setup-java,
+  # gradle/actions, codeql-action, etc.) up to date too.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "github-actions"

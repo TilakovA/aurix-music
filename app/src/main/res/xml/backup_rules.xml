@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Full-backup rules for Android 6.0-11 (API 23-30, where fullBackupContent
+  applies). Nexar never stores any audio or artwork files of its own -
+  everything it plays comes from the device's MediaStore - so the only thing
+  worth backing up is its own SharedPreferences (favorites, playlists, theme/
+  language choice, last-played queue, sleep timer state).
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+</full-backup-content>
