@@ -652,9 +652,11 @@ private fun stopWatchingMediaStore() {
             }
         }
 
-        restorePlaybackIfReady()
+                restorePlaybackIfReady()
     }
-    private fun queryTracksFromMediaStore(): List<AudioTrack> {
+}
+
+private fun queryTracksFromMediaStore(): List<AudioTrack> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
