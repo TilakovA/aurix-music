@@ -175,10 +175,12 @@ class MusicPlaybackService : MediaSessionService() {
 
         // Swaps in our own branded small icon for the status-bar / lock-screen
         // notification - without this, Media3 falls back to a generic icon.
+        // setSmallIcon() is an instance method on the provider itself (not on
+        // its Builder) in this Media3 version.
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setSmallIconResourceId(R.drawable.ic_notification)
-                .build()
+            DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(R.drawable.ic_notification)
+            }
         )
 
         exoPlayer.addListener(object : Player.Listener {
