@@ -115,6 +115,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -621,15 +622,33 @@ class MainActivity : ComponentActivity() {
         if (c.mediaItemCount > 0) { restorePending = false; return }
         if (tracks.isEmpty()) return
         restorePending = false
+
         val savedId = prefs.getLong("last_track_id", -1L)
-        val index = tracks.indexOfFirst { it.id == savedId }
-        if (index >= 0) {
-            val queue = tracks.map(::toMediaItem)
-            c.setMediaItems(queue, index, prefs.getLong("last_position", 0L).coerceAtLeast(0L))
-            c.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
-            c.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
-            c.prepare()
-        }
+        val byId = tracks.associateBy { it.id }
+        // Prefer restoring the exact queue the user had (an album, a
+        // playlist, a shuffled subset, a manually reordered queue) rather
+        // than always falling back to the full library in alphabetical
+        // order, which silently discarded whatever context they were
+        // actually playing from. Falls back to that full-library behavior
+        // if nothing was saved yet, or the saved queue no longer resolves
+        // (e.g. its tracks were deleted from the device since).
+        val savedQueueIds = prefs.getString("last_queue_ids", null)
+            ?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        val restoredQueue = savedQueueIds.mapNotNull { byId[it] }
+
+        val (queueTracks, index) =
+            if (restoredQueue.isNotEmpty() && restoredQueue.any { it.id == savedId }) {
+                restoredQueue to restoredQueue.indexOfFirst { it.id == savedId }
+            } else {
+                tracks to tracks.indexOfFirst { it.id == savedId }
+            }
+        if (index < 0) return
+
+        val queue = queueTracks.map(::toMediaItem)
+        c.setMediaItems(queue, index, prefs.getLong("last_position", 0L).coerceAtLeast(0L))
+        c.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
+        c.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
+        c.prepare()
     }
 
     private fun toMediaItem(track: AudioTrack): MediaItem = MediaItem.Builder()
@@ -640,8 +659,11 @@ class MainActivity : ComponentActivity() {
     private fun savePlayback() {
         val c = mediaController ?: return
         val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val queueIds = (0 until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
         prefs.edit().putLong("last_track_id", id).putLong("last_position", c.currentPosition.coerceAtLeast(0L))
-            .putBoolean("shuffle", c.shuffleModeEnabled).putInt("repeat", c.repeatMode).apply()
+            .putBoolean("shuffle", c.shuffleModeEnabled).putInt("repeat", c.repeatMode)
+            .putString("last_queue_ids", queueIds.joinToString(","))
+            .apply()
     }
 
     override fun onPause() { savePlayback(); sensorManager.unregisterListener(shakeListener); super.onPause() }
@@ -688,7 +710,11 @@ private fun NexarApp(
 
     // Sleep timer: purely client-side (same lightweight pattern already used for
     // position polling below). endAt resets the effect, null cancels it.
-    var sleepTimerEndAt by remember { mutableStateOf<Long?>(null) }
+    // rememberSaveable (not just remember) so a pending sleep timer survives
+    // a config change or the OS killing/restoring the process in the
+    // background, instead of silently vanishing and leaving music playing
+    // all night.
+    var sleepTimerEndAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var sleepRemainingMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(sleepTimerEndAt) {
@@ -1516,16 +1542,36 @@ private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, uri, context) {
         value = withContext(Dispatchers.IO) {
-            if (uri == null) null else try { uri.let { contextUri ->
-                // Album art access is provided by Android's MediaStore content provider.
-                context.contentResolver.openInputStream(contextUri)?.use { stream -> BitmapFactory.decodeStream(stream) }
-            } } catch (_: Exception) { null }
+            // Decoding some embedded album-art images at full resolution (a
+            // few megapixels isn't unusual) could blow past the app's heap
+            // and crash with an OutOfMemoryError - decode downsampled to
+            // roughly what the UI actually shows instead, and treat any
+            // failure (including OOM) as "no artwork" rather than a crash.
+            if (uri == null) null else try {
+                decodeSampledBitmap(context, uri, reqSize = 512)
+            } catch (_: Throwable) { null }
         }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFF1C6C70), Color(0xFF41336F)))), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Album cover", modifier = Modifier.fillMaxSize())
         else Text("♫", color = Teal, fontSize = 32.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** Reads an image's dimensions first (inJustDecodeBounds), then decodes it
+ *  downsampled to roughly [reqSize]px, instead of allocating a full-size
+ *  bitmap for art the UI only ever shows small - the actual fix for the
+ *  OutOfMemoryError risk a large embedded cover image posed. */
+private fun decodeSampledBitmap(context: android.content.Context, uri: android.net.Uri, reqSize: Int): android.graphics.Bitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    var sampleSize = 1
+    var w = bounds.outWidth
+    var h = bounds.outHeight
+    while (w / 2 >= reqSize && h / 2 >= reqSize) { w /= 2; h /= 2; sampleSize *= 2 }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
 
