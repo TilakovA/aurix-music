@@ -49,6 +49,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
@@ -100,6 +101,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -868,7 +870,7 @@ private fun NexarApp(
                     favoritesCount = favorites.size, onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
                 }
             }
-            if (audioPermissionGranted && currentTrackId != null && page != "player") {
+            if (audioPermissionGranted && currentTrackId != null && page != "player" && page != "settings") {
                 MiniPlayer(
                     currentTitle, currentArtist, playing, currentArtwork,
                     onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
@@ -1080,41 +1082,29 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
+        // Both the title/kicker AND the search field live inside this one
+        // animateContentSize block, so the search box itself visibly shrinks
+        // on scroll too, not just the title above it.
         Column(Modifier.animateContentSize(animationSpec = tween(260))) {
             if (!collapsed) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column { Text(S.yourMusic, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(S.findYourSound, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                     IconButton(onClick = onRescan) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal) }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+                LibrarySearchField(query, onQuery, height = 46.dp, fontSize = 14.sp, iconSize = 18.dp)
+                Spacer(Modifier.height(4.dp))
             } else {
                 Spacer(Modifier.height(2.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(S.findYourSound, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onRescan, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal, modifier = Modifier.size(18.dp)) }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                LibrarySearchField(query, onQuery, height = 36.dp, fontSize = 13.sp, iconSize = 15.dp)
+                Spacer(Modifier.height(4.dp))
             }
         }
-        OutlinedTextField(
-            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(S.searchPlaceholder, color = Muted) },
-            leadingIcon = { Icon(Icons.Default.Search, null, tint = Teal, modifier = Modifier.size(20.dp)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, null, tint = Muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            },
-            singleLine = true, shape = RoundedCornerShape(50),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Panel, unfocusedContainerColor = Panel,
-                focusedBorderColor = Teal, unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = White, unfocusedTextColor = White,
-                cursorColor = Teal
-            )
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
             listOf(LibraryTab.SONGS to S.tabSongs, LibraryTab.ALBUMS to S.tabAlbums, LibraryTab.ARTISTS to S.tabArtists).forEach { (t, label) ->
                 FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(label) })
@@ -1163,6 +1153,42 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
                         Column { Text(name, color = White, fontWeight = FontWeight.SemiBold); Text("$count ${S.songsCount}", color = Muted, fontSize = 12.sp) }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A deliberately compact search field (BasicTextField rather than
+ * OutlinedTextField, which can't be shrunk below Material's ~56dp minimum
+ * height) so it can sit inside LibraryScreen's collapsing header and
+ * actually shrink with it, instead of staying stuck at one large size.
+ */
+@Composable
+private fun LibrarySearchField(
+    query: String, onQuery: (String) -> Unit,
+    height: androidx.compose.ui.unit.Dp, fontSize: androidx.compose.ui.unit.TextUnit, iconSize: androidx.compose.ui.unit.Dp
+) {
+    Row(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Panel).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, null, tint = Teal, modifier = Modifier.size(iconSize))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(S.searchPlaceholder, color = Muted, fontSize = fontSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = query, onValueChange = onQuery, singleLine = true,
+                textStyle = LocalTextStyle.current.copy(color = White, fontSize = fontSize),
+                cursorBrush = SolidColor(Teal),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onQuery("") }, modifier = Modifier.size(22.dp)) {
+                Icon(Icons.Default.Close, null, tint = Muted, modifier = Modifier.size(iconSize - 3.dp))
             }
         }
     }
