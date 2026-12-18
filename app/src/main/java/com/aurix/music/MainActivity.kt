@@ -1046,7 +1046,7 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         // "Recently added" means by date added to the device, not
         // alphabetically — the master `tracks` list stays title-sorted for
         // browsing, so this view is sorted separately just for this section.
-        val recent = remember(tracks) { tracks.sortedByDescending { it.dateAdded }.take(30) }
+        val recent = tracks.sortedByDescending { it.dateAdded }.take(30)
         LazyColumn(
             state = listState, verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(bottom = 90.dp)
