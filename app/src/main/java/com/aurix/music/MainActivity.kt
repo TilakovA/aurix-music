@@ -1126,14 +1126,26 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         // browsing, so this view is sorted separately just for this section.
         val recent = tracks.sortedByDescending { it.dateAdded }.take(30)
         LazyColumn(
-            state = listState, verticalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(bottom = 90.dp)
-        ) {
-            items(recent, key = { it.id }) { track -> TrackRow(track, false, { onPlay(tracks, tracks.indexOf(track)) }, {}) }
+    state = listState,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+    contentPadding = PaddingValues(bottom = 90.dp)
+) {
+    items(
+        items = recent,
+        key = { it.id },
+        contentType = { "track" }
+    ) { track ->
+        Box(Modifier.animateItem()) {
+            TrackRow(
+                track,
+                false,
+                { onPlay(tracks, tracks.indexOf(track)) },
+                {}
+            )
         }
     }
-}
-
+        }
+        
 private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 
 @Composable
