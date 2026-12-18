@@ -533,6 +533,7 @@ private fun stopWatchingMediaStore() {
         }
         updateShakeListener()
         if (audioPermissionGranted) {
+    loadTracks()
     startWatchingMediaStore()
         }
     }
