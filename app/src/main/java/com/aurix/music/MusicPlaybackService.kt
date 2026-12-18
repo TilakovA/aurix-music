@@ -252,6 +252,7 @@ class MusicPlaybackService : MediaSessionService() {
  * loader decodes the image itself via the content resolver so the real cover
  * always shows up there.
  */
+@UnstableApi
 private class LocalArtBitmapLoader(private val context: Context) : BitmapLoader {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 
