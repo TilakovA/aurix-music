@@ -1145,6 +1145,8 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         }
     }
         }
+            }
+}
         
 private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 
