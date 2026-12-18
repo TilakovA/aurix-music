@@ -98,7 +98,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -869,18 +868,23 @@ private fun NexarApp(
         c.prepare(); c.play(); page = "player"
     }
 
-    // Suzuvchi mini-pleyer + navigatsiya paneli balandligi (px). Kontent shu
-    // balandlikcha pastdan bo'sh joy qoldiradi, shunda ro'yxat oxiri yopilib qolmaydi.
-    var bottomOverlayPx by remember { mutableIntStateOf(0) }
-    val bottomOverlayDp = if (audioPermissionGranted) with(LocalDensity.current) { bottomOverlayPx.toDp() } else 0.dp
-
-    Scaffold(containerColor = Night) { padding ->
+    Scaffold(containerColor = Night, bottomBar = {
+        if (audioPermissionGranted) {
+            NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
+                listOf("home" to S.navHome, "library" to S.navLibrary, "favorites" to S.navSaved, "player" to S.navPlayer).forEach { (key, label) ->
+                    NavigationBarItem(selected = page == key, onClick = { page = key },
+                        icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
+                        label = { Text(label, fontSize = 9.sp) })
+                }
+            }
+        }
+    }) { padding ->
         // The content fills the whole area above the nav bar (so a screen's
         // own scrolling list can use all of it), and the mini player floats
         // over the bottom of that content as an overlay, rather than being
         // stacked in a column that would shrink the content's viewport.
         Box(Modifier.fillMaxSize().background(Night).padding(padding)) {
-            Column(Modifier.fillMaxSize().padding(bottom = bottomOverlayDp)) {
+            Column(Modifier.fillMaxSize()) {
                 if (!audioPermissionGranted) {
                     PermissionScreen(onRequestAudioAccess)
                     return@Column
@@ -944,17 +948,13 @@ private fun NexarApp(
                     favoritesCount = favorites.size, onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
                 }
             }
-            if (audioPermissionGranted) {
-                Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomOverlayPx = it.height }) {
-                    if (currentTrackId != null && page != "player" && page != "settings") {
-                        MiniPlayer(
-                            currentTitle, currentArtist, playing, currentArtwork,
-                            onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
-                            onNext = { controller?.seekToNextMediaItem() }
-                        )
-                    }
-                    FloatingNavBar(page = page, onSelect = { page = it })
-                }
+            if (audioPermissionGranted && currentTrackId != null && page != "player" && page != "settings") {
+                MiniPlayer(
+                    currentTitle, currentArtist, playing, currentArtwork,
+                    onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
+                    onNext = { controller?.seekToNextMediaItem() },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }
@@ -1655,39 +1655,6 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: and
 }
 
 @Composable
-private fun FloatingNavBar(page: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    val items = listOf(
-        Triple("home", S.navHome, Icons.Default.Home),
-        Triple("library", S.navLibrary, Icons.Default.Search),
-        Triple("favorites", S.navSaved, Icons.Default.Favorite),
-        Triple("player", S.navPlayer, Icons.Default.LibraryMusic)
-    )
-    val shape = RoundedCornerShape(percent = 50)
-    val activeBrush = Brush.horizontalGradient(listOf(Accent2, Teal))
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-            .shadow(elevation = 12.dp, shape = shape)
-            .clip(shape).background(NavBarBg).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEach { (key, label, icon) ->
-            val selected = page == key
-            Column(
-                Modifier.weight(1f).clip(shape)
-                    .then(if (selected) Modifier.background(activeBrush) else Modifier)
-                    .clickable { onSelect(key) }.padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(icon, null, tint = if (selected) Color.White else Muted, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(label, color = if (selected) Color.White else Muted, fontSize = 9.sp, maxLines = 1,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    }
-}
-
-@Composable
 private fun PlayerScreen(title: String, artist: String, playing: Boolean, position: Long, duration: Long, shuffle: Boolean, repeatMode: Int,
                          art: android.net.Uri?, queueSize: Int, sleepActive: Boolean, sleepRemainingMs: Long,
                          onPlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
@@ -1759,4 +1726,150 @@ private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
  *  downsampled to roughly [reqSize]px, instead of allocating a full-size
  *  bitmap for art the UI only ever shows small - the actual fix for the
  *  OutOfMemoryError risk a large embedded cover image posed. */
-private fun d
+private fun decodeSampledBitmap(context: android.content.Context, uri: android.net.Uri, reqSize: Int): android.graphics.Bitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    var sampleSize = 1
+    var w = bounds.outWidth
+    var h = bounds.outHeight
+    while (w / 2 >= reqSize && h / 2 >= reqSize) { w /= 2; h /= 2; sampleSize *= 2 }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+}
+
+
+private fun formatTime(ms: Long): String { val total = (ms.coerceAtLeast(0L) / 1000L).toInt(); return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60) }
+
+// The exact rounded-triangle silhouette used both here and in the launcher
+// icon (nexar_launcher_foreground.xml) - two copies of it, rotated 180°
+// apart, overlapping to form the six-lobed "pick" mark. Coordinates are in a
+// 108-unit design space (matching the adaptive-icon canvas) and scaled to
+// whatever size this is drawn at.
+private fun nexarMarkPath(scale: Float): Path = Path().apply {
+    moveTo(49f * scale, 30.66f * scale)
+    quadraticBezierTo(54f * scale, 22f * scale, 59f * scale, 30.66f * scale)
+    lineTo(76.71f * scale, 61.34f * scale)
+    quadraticBezierTo(81.71f * scale, 70f * scale, 71.71f * scale, 70f * scale)
+    lineTo(36.29f * scale, 70f * scale)
+    quadraticBezierTo(26.29f * scale, 70f * scale, 31.29f * scale, 61.34f * scale)
+    close()
+}
+
+@Composable
+private fun NexarMark(modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val scale = size.minDimension / 108f
+            val mark = nexarMarkPath(scale)
+            val pivot = Offset(54f * scale, 54f * scale)
+            val gradientStart = Offset(26f * scale, 22f * scale)
+            val gradientEnd = Offset(82f * scale, 70f * scale)
+            rotate(-12f, pivot) {
+                drawPath(
+                    mark,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF9B6BFF), Color(0xFF6C3CE9)),
+                        start = gradientStart, end = gradientEnd
+                    )
+                )
+            }
+            rotate(168f, pivot) {
+                drawPath(
+                    mark,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF5CD6FF), Color(0xFF2F7BFF)),
+                        start = gradientStart, end = gradientEnd
+                    )
+                )
+            }
+        }
+        Icon(Icons.Filled.MusicNote, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f))
+    }
+}
+
+/** The animated entrance screen shown for a moment on every cold start,
+ *  before the Home screen takes over. Rather than just fading/scaling the
+ *  finished mark in, the two brand-color lobes spin in from opposite
+ *  directions and converge into the final "pick" shape, then the white
+ *  note glyph pops in on top - a bigger, more distinctive motion than a
+ *  plain fade. The screen then fades out to reveal the app underneath
+ *  (already composed, so there's no pop-in once it does). The backdrop is
+ *  a soft radial blend of the app's own blue/purple accents so the
+ *  entrance reads as part of the app rather than a separate splash
+ *  graphic. */
+@Composable
+private fun SplashScreen(onFinished: () -> Unit) {
+    val accent = Teal
+    val accent2 = Accent2
+    val bg = Night
+    val lobes = remember { Animatable(0f) }
+    val note = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        lobes.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+        note.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+        delay(420)
+        onFinished()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    listOf(lerp(bg, accent2, 0.26f), lerp(bg, accent, 0.12f), bg),
+                    radius = 1100f
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val p = lobes.value
+                    val canvasScale = size.minDimension / 108f
+                    val mark = nexarMarkPath(canvasScale)
+                    val pivot = Offset(54f * canvasScale, 54f * canvasScale)
+                    val gradientStart = Offset(26f * canvasScale, 22f * canvasScale)
+                    val gradientEnd = Offset(82f * canvasScale, 70f * canvasScale)
+                    val lobeAlpha = p
+                    val lobeScale = 0.55f + 0.45f * p
+                    // Each lobe spins in from 220° away and settles into its
+                    // final resting rotation (-12° / 168°, same as NexarMark).
+                    val angle1 = -12f - 220f * (1f - p)
+                    val angle2 = 168f + 220f * (1f - p)
+                    scale(lobeScale, lobeScale, pivot) {
+                        rotate(angle1, pivot) {
+                            drawPath(
+                                mark,
+                                brush = Brush.linearGradient(
+                                    listOf(Color(0xFF9B6BFF).copy(alpha = lobeAlpha), Color(0xFF6C3CE9).copy(alpha = lobeAlpha)),
+                                    start = gradientStart, end = gradientEnd
+                                )
+                            )
+                        }
+                        rotate(angle2, pivot) {
+                            drawPath(
+                                mark,
+                                brush = Brush.linearGradient(
+                                    listOf(Color(0xFF5CD6FF).copy(alpha = lobeAlpha), Color(0xFF2F7BFF).copy(alpha = lobeAlpha)),
+                                    start = gradientStart, end = gradientEnd
+                                )
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    Icons.Filled.MusicNote, null, tint = Color.White,
+                    modifier = Modifier
+                        .fillMaxSize(0.4f)
+                        .graphicsLayer { scaleX = note.value; scaleY = note.value; alpha = note.value }
+                )
+            }
+            Spacer(Modifier.height(22.dp))
+            Text(
+                "Nexar Music", color = Teal, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.graphicsLayer { this.alpha = note.value }
+            )
+        }
+    }
+}
