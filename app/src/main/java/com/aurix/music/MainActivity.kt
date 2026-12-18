@@ -618,13 +618,42 @@ private fun stopWatchingMediaStore() {
     // runs on Dispatchers.IO, and only the quick state-list update and the
     // playback-restore check happen back on the main thread.
     private fun loadTracks() {
-        lifecycleScope.launch {
-            val found = withContext(Dispatchers.IO) { queryTracksFromMediaStore() }
-            tracks.clear(); tracks.addAll(found)
-            restorePlaybackIfReady()
+    lifecycleScope.launch {
+        val found = withContext(Dispatchers.IO) {
+            queryTracksFromMediaStore()
         }
-    }
 
+        val foundIds = found.mapTo(HashSet()) { it.id }
+
+        tracks.removeAll { it.id !in foundIds }
+
+        found.forEach { newTrack ->
+            val index = tracks.indexOfFirst { it.id == newTrack.id }
+
+            if (index == -1) {
+                val insertIndex = tracks.indexOfFirst {
+                    it.title.compareTo(newTrack.title, ignoreCase = true) > 0
+                }.let { if (it == -1) tracks.size else it }
+
+                tracks.add(insertIndex, newTrack)
+
+            } else if (tracks[index] != newTrack) {
+                if (tracks[index].title.equals(newTrack.title, ignoreCase = true)) {
+                    tracks[index] = newTrack
+                } else {
+                    tracks.removeAt(index)
+
+                    val insertIndex = tracks.indexOfFirst {
+                        it.title.compareTo(newTrack.title, ignoreCase = true) > 0
+                    }.let { if (it == -1) tracks.size else it }
+
+                    tracks.add(insertIndex, newTrack)
+                }
+            }
+        }
+
+        restorePlaybackIfReady()
+    }
     private fun queryTracksFromMediaStore(): List<AudioTrack> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
