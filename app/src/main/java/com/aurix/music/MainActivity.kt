@@ -399,7 +399,6 @@ private fun stopWatchingMediaStore() {
     loadTracks()
     startWatchingMediaStore()
     requestNotificationPermission()
-        }
         } else {
             audioPermissionDeniedOnce = true
         }
