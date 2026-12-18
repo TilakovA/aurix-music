@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -1062,22 +1063,66 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
                           onAddToPlaylist: (AudioTrack) -> Unit, onDeleteTrack: (AudioTrack) -> Unit) {
     var tab by remember { mutableStateOf(LibraryTab.SONGS) }
     val filtered = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+    val songsListState = rememberLazyListState()
+    val albumsGridState = rememberLazyGridState()
+    val artistsListState = rememberLazyListState()
+    // Same collapsing-header idea as HomeScreen: shrink the title/kicker once the
+    // active list (whichever tab is showing) has scrolled past a small threshold,
+    // so the song/album/artist list gets the full screen to work with.
+    val collapsed by remember {
+        derivedStateOf {
+            when (tab) {
+                LibraryTab.SONGS -> songsListState.firstVisibleItemIndex > 0 || songsListState.firstVisibleItemScrollOffset > 60
+                LibraryTab.ALBUMS -> albumsGridState.firstVisibleItemIndex > 0 || albumsGridState.firstVisibleItemScrollOffset > 60
+                LibraryTab.ARTISTS -> artistsListState.firstVisibleItemIndex > 0 || artistsListState.firstVisibleItemScrollOffset > 60
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column { Text(S.yourMusic, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(S.findYourSound, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-            IconButton(onClick = onRescan) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal) }
+        Column(Modifier.animateContentSize(animationSpec = tween(260))) {
+            if (!collapsed) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column { Text(S.yourMusic, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text(S.findYourSound, color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                    IconButton(onClick = onRescan) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal) }
+                }
+                Spacer(Modifier.height(14.dp))
+            } else {
+                Spacer(Modifier.height(2.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(S.findYourSound, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onRescan, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Refresh, S.rescan, tint = Teal, modifier = Modifier.size(18.dp)) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
         }
-        OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(), placeholder = { Text(S.searchPlaceholder, color = Muted) },
-            singleLine = true, shape = RoundedCornerShape(16.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedBorderColor = Teal, unfocusedBorderColor = Panel, focusedTextColor = White, unfocusedTextColor = White))
+        OutlinedTextField(
+            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(S.searchPlaceholder, color = Muted) },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = Teal, modifier = Modifier.size(20.dp)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, null, tint = Muted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            },
+            singleLine = true, shape = RoundedCornerShape(50),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Panel, unfocusedContainerColor = Panel,
+                focusedBorderColor = Teal, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = White, unfocusedTextColor = White,
+                cursorColor = Teal
+            )
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
             listOf(LibraryTab.SONGS to S.tabSongs, LibraryTab.ALBUMS to S.tabAlbums, LibraryTab.ARTISTS to S.tabArtists).forEach { (t, label) ->
                 FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(label) })
             }
         }
         if (tab == LibraryTab.SONGS) {
-            Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-            LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
+            if (!collapsed) Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+            LazyColumn(state = songsListState, contentPadding = PaddingValues(bottom = 90.dp)) {
                 items(filtered, key = { it.id }) { track ->
                     SwipeableLibraryRow(
                         track = track, favorite = track.id in favorites,
@@ -1091,6 +1136,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
                 .map { (name, list) -> Triple(name, list.first().artist, list.firstOrNull { t -> t.artworkUri != null }?.artworkUri ?: list.first().artworkUri) }
                 .sortedBy { it.first }
             LazyVerticalGrid(
+                state = albumsGridState,
                 columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(bottom = 90.dp)
@@ -1107,7 +1153,7 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         } else {
             val artists = filtered.filter { it.artist.isNotBlank() }.groupBy { it.artist }
                 .map { (name, list) -> name to list.size }.sortedBy { it.first }
-            LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
+            LazyColumn(state = artistsListState, contentPadding = PaddingValues(bottom = 90.dp)) {
                 items(artists, key = { it.first }) { (name, count) ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpenArtist(name) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF1C6C70), Color(0xFF41336F)))), contentAlignment = Alignment.Center) {

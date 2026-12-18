@@ -1,7 +1,11 @@
 package com.aurix.music
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -12,15 +16,20 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 private const val ACTION_TOGGLE_SHUFFLE = "com.aurix.music.TOGGLE_SHUFFLE"
 private const val ACTION_CYCLE_REPEAT = "com.aurix.music.CYCLE_REPEAT"
@@ -56,6 +65,7 @@ internal const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 80
 class MusicPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private var bitmapLoader: LocalArtBitmapLoader? = null
 
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val repeatCommand = SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY)
@@ -150,10 +160,26 @@ class MusicPlaybackService : MediaSessionService() {
             )
         }
 
+        // The default BitmapLoader doesn't reliably resolve local MediaStore
+        // content:// URIs for the system notification / lock-screen artwork,
+        // which was showing up blank. This loader decodes the artwork
+        // ourselves, in-process, so the real album art always shows there.
+        val localBitmapLoader = LocalArtBitmapLoader(this)
+        bitmapLoader = localBitmapLoader
+
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setCallback(callback)
+            .setBitmapLoader(localBitmapLoader)
             .apply { sessionActivityPendingIntent?.let { setSessionActivity(it) } }
             .build()
+
+        // Swaps in our own branded small icon for the status-bar / lock-screen
+        // notification - without this, Media3 falls back to a generic icon.
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setSmallIconResourceId(R.drawable.ic_notification)
+                .build()
+        )
 
         exoPlayer.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = updateCustomLayout()
@@ -208,8 +234,60 @@ class MusicPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         mediaSession?.release()
         player?.release()
+        bitmapLoader?.shutdown()
         mediaSession = null
         player = null
+        bitmapLoader = null
         super.onDestroy()
     }
+}
+
+/**
+ * Decodes real album art (from the MediaItem's artworkUri, which points at a
+ * local MediaStore `content://` URI) for the system media notification and
+ * lock-screen controls. Media3's own default BitmapLoader wasn't reliably
+ * resolving those local URIs, leaving the notification artwork blank - this
+ * loader decodes the image itself via the content resolver so the real cover
+ * always shows up there.
+ */
+private class LocalArtBitmapLoader(private val context: Context) : BitmapLoader {
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    override fun supportsMimeType(mimeType: String): Boolean = mimeType.startsWith("image/")
+
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
+        Futures.submit(
+            Callable {
+                BitmapFactory.decodeByteArray(data, 0, data.size)
+                    ?: throw IllegalArgumentException("Could not decode bitmap data")
+            },
+            executor
+        )
+
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
+        Futures.submit(
+            Callable {
+                decodeSampledArtBitmap(context, uri, NOTIFICATION_ART_SIZE)
+                    ?: throw IllegalArgumentException("Could not load bitmap from $uri")
+            },
+            executor
+        )
+
+    fun shutdown() = executor.shutdown()
+}
+
+private const val NOTIFICATION_ART_SIZE = 512
+
+/** Same bounds-then-downsample approach as MainActivity's AlbumArt loader,
+ *  kept as its own copy here since that one is private to its file. */
+private fun decodeSampledArtBitmap(context: Context, uri: Uri, reqSize: Int): Bitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    var sampleSize = 1
+    var w = bounds.outWidth
+    var h = bounds.outHeight
+    while (w / 2 >= reqSize && h / 2 >= reqSize) { w /= 2; h /= 2; sampleSize *= 2 }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
