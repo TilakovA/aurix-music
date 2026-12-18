@@ -6,6 +6,9 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.graphics.BitmapFactory
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -278,6 +281,39 @@ internal fun gForce(x: Float, y: Float, z: Float): Double =
 @UnstableApi
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<AudioTrack>()
+    private val mediaRefreshHandler = Handler(Looper.getMainLooper())
+
+private val mediaRefreshRunnable = Runnable {
+    if (audioPermissionGranted) loadTracks()
+}
+
+private val mediaObserver = object : ContentObserver(mediaRefreshHandler) {
+    override fun onChange(selfChange: Boolean, uri: Uri?) {
+        mediaRefreshHandler.removeCallbacks(mediaRefreshRunnable)
+        mediaRefreshHandler.postDelayed(mediaRefreshRunnable, 700)
+    }
+}
+
+private var mediaObserverRegistered = false
+
+private fun startWatchingMediaStore() {
+    if (!mediaObserverRegistered && audioPermissionGranted) {
+        contentResolver.registerContentObserver(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            true,
+            mediaObserver
+        )
+        mediaObserverRegistered = true
+    }
+}
+
+private fun stopWatchingMediaStore() {
+    if (mediaObserverRegistered) {
+        contentResolver.unregisterContentObserver(mediaObserver)
+        mediaObserverRegistered = false
+    }
+    mediaRefreshHandler.removeCallbacks(mediaRefreshRunnable)
+}
     private var mediaController by mutableStateOf<MediaController?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val prefs by lazy { getSharedPreferences("aurix_player", MODE_PRIVATE) }
@@ -360,8 +396,10 @@ class MainActivity : ComponentActivity() {
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         audioPermissionGranted = granted
         if (granted) {
-            loadTracks()
-            requestNotificationPermission()
+    loadTracks()
+    startWatchingMediaStore()
+    requestNotificationPermission()
+        }
         } else {
             audioPermissionDeniedOnce = true
         }
@@ -383,6 +421,7 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED -> {
                 audioPermissionGranted = true
                 loadTracks()
+                startWatchingMediaStore()
                 requestNotificationPermission()
             }
             audioPermissionDeniedOnce && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission) -> {
@@ -494,6 +533,9 @@ class MainActivity : ComponentActivity() {
             notificationPermissionGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
         updateShakeListener()
+        if (audioPermissionGranted) {
+    startWatchingMediaStore()
+        }
     }
 
     @Composable
@@ -669,7 +711,12 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    override fun onPause() { savePlayback(); sensorManager.unregisterListener(shakeListener); super.onPause() }
+    override fun onPause() {
+    stopWatchingMediaStore()
+    savePlayback()
+    sensorManager.unregisterListener(shakeListener)
+    super.onPause()
+    }
     override fun onDestroy() { savePlayback(); controllerFuture?.let { MediaController.releaseFuture(it) }; mediaController = null; super.onDestroy() }
 }
 
