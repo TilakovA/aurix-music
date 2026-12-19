@@ -29,12 +29,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1146,26 +1149,29 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         // microseconds, and this only re-runs when HomeScreen itself
         // recomposes anyway (i.e. exactly when something it reads changed).
         val recent = tracks.sortedByDescending { it.dateAdded }.take(30)
-        LazyColumn(
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(bottom = 90.dp)
-        ) {
-            items(
-                items = recent,
-                key = { it.id },
-                contentType = { "track" }
-            ) { track ->
-                // animateItem() smoothly slides/fades existing rows into their
-                // new position (and fades the new row in) instead of the list
-                // hard-snapping into place when a newly-added track changes
-                // the sort order.
-                TrackRow(
-                    track, track.id in favorites,
-                    { onPlay(tracks, tracks.indexOf(track)) }, { onFavorite(track.id) },
-                    modifier = Modifier.animateItem()
-                )
+        Box(Modifier.fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(end = 20.dp, bottom = 90.dp)
+            ) {
+                items(
+                    items = recent,
+                    key = { it.id },
+                    contentType = { "track" }
+                ) { track ->
+                    // animateItem() smoothly slides/fades existing rows into their
+                    // new position (and fades the new row in) instead of the list
+                    // hard-snapping into place when a newly-added track changes
+                    // the sort order.
+                    TrackRow(
+                        track, track.id in favorites,
+                        { onPlay(tracks, tracks.indexOf(track)) }, { onFavorite(track.id) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
             }
+            FastScrollHandle(listState, recent.size, Modifier.align(Alignment.CenterEnd))
         }
     }
 }
@@ -1232,14 +1238,17 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
         }
         if (tab == LibraryTab.SONGS) {
             if (!collapsed) Text("${filtered.size} ${S.songsCount}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-            LazyColumn(state = songsListState, contentPadding = PaddingValues(bottom = 90.dp)) {
-                items(filtered, key = { it.id }) { track ->
-                    SwipeableLibraryRow(
-                        track = track, favorite = track.id in favorites,
-                        onClick = { onPlay(filtered, filtered.indexOf(track)) }, onFavorite = { onFavorite(track.id) },
-                        onAddToPlaylist = { onAddToPlaylist(track) }, onDelete = { onDeleteTrack(track) }
-                    )
+            Box(Modifier.fillMaxWidth()) {
+                LazyColumn(state = songsListState, contentPadding = PaddingValues(end = 20.dp, bottom = 90.dp)) {
+                    items(filtered, key = { it.id }) { track ->
+                        SwipeableLibraryRow(
+                            track = track, favorite = track.id in favorites,
+                            onClick = { onPlay(filtered, filtered.indexOf(track)) }, onFavorite = { onFavorite(track.id) },
+                            onAddToPlaylist = { onAddToPlaylist(track) }, onDelete = { onDeleteTrack(track) }
+                        )
+                    }
                 }
+                FastScrollHandle(songsListState, filtered.size, Modifier.align(Alignment.CenterEnd))
             }
         } else if (tab == LibraryTab.ALBUMS) {
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
@@ -1780,7 +1789,17 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
             IconButton(onClick = onOpenQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue ($queueSize)", tint = Muted) }
         }
         if (sleepActive) Text("${S.sleepIn} ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
-        Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)), fallbackAudioUri = artFallback)
+        Spacer(Modifier.height(16.dp))
+        // A small, deliberate "breathe out" when paused (and back to full
+        // size the instant playback resumes) - the same cue Spotify/Apple
+        // Music use so pausing reads as a state change at a glance, not just
+        // a frozen frame of whatever was already on screen.
+        val artScale by animateFloatAsState(targetValue = if (playing) 1f else 0.92f, animationSpec = tween(220), label = "artScale")
+        AlbumArt(
+            art,
+            Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = artScale; scaleY = artScale }.clip(RoundedCornerShape(28.dp)),
+            fallbackAudioUri = artFallback
+        )
         Spacer(Modifier.height(22.dp)); Text(title.ifBlank { S.chooseASong }, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(artist.ifBlank { S.yourLocalMusicLibrary }, color = Muted, fontSize = 13.sp, maxLines = 1)
         Spacer(Modifier.height(18.dp))
@@ -1912,6 +1931,66 @@ private fun decodeEmbeddedArt(context: android.content.Context, audioUri: androi
     }
 }
 
+
+/**
+ * A draggable fast-scroll handle for a long song list - a small rounded rod
+ * on the right edge that tracks the list's scroll position, and that can be
+ * grabbed and dragged to jump straight to any point in the list (including
+ * its very start or end) instead of flinging/swiping repeatedly. It grows
+ * slightly while actively being dragged, as the only feedback that a touch
+ * landed on it rather than the list underneath.
+ */
+@Composable
+private fun FastScrollHandle(listState: LazyListState, itemCount: Int, modifier: Modifier = Modifier) {
+    if (itemCount <= 1) return
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    var trackHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragProgress by remember { mutableFloatStateOf(0f) }
+    val thumbHeight = 36.dp
+    val thumbHeightPx = with(LocalDensity.current) { thumbHeight.toPx() }
+    val lastIndex = itemCount - 1
+
+    // While dragging, the handle's own position follows the finger directly
+    // (dragProgress); once released, it goes back to reflecting the list's
+    // real scroll position like a normal scrollbar.
+    val progress = if (dragging) dragProgress else {
+        (listState.firstVisibleItemIndex.toFloat() / lastIndex.coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
+    val scale by animateFloatAsState(targetValue = if (dragging) 1.3f else 1f, label = "fastScrollScale")
+
+    Box(
+        modifier
+            .fillMaxHeight()
+            .width(28.dp)
+            .onSizeChanged { trackHeightPx = it.height.toFloat() }
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { delta ->
+                    val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+                    dragProgress = (dragProgress + delta / usable).coerceIn(0f, 1f)
+                    val index = (dragProgress * lastIndex).roundToInt().coerceIn(0, lastIndex)
+                    scope.launch { listState.scrollToItem(index) }
+                },
+                onDragStarted = {
+                    dragging = true
+                    dragProgress = (listState.firstVisibleItemIndex.toFloat() / lastIndex.coerceAtLeast(1)).coerceIn(0f, 1f)
+                },
+                onDragStopped = { dragging = false }
+            )
+    ) {
+        val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset { IntOffset(0, (progress * usable).roundToInt()) }
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .width(5.dp).height(thumbHeight)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (dragging) Teal else Muted.copy(alpha = 0.45f))
+        )
+    }
+}
 
 private fun formatTime(ms: Long): String { val total = (ms.coerceAtLeast(0L) / 1000L).toInt(); return String.format(Locale.getDefault(), "%d:%02d", total / 60, total % 60) }
 
