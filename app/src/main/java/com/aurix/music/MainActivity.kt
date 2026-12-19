@@ -1794,7 +1794,10 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
         // size the instant playback resumes) - the same cue Spotify/Apple
         // Music use so pausing reads as a state change at a glance, not just
         // a frozen frame of whatever was already on screen.
-        val artScale by animateFloatAsState(targetValue = if (playing) 1f else 0.92f, animationSpec = tween(220), label = "artScale")
+        // 0.92 read as barely-there, almost the same size whether playing or
+        // not - a much bigger drop reads as an unmistakable "paused" cue at a
+        // glance instead of something you have to look closely to notice.
+        val artScale by animateFloatAsState(targetValue = if (playing) 1f else 0.72f, animationSpec = tween(220), label = "artScale")
         AlbumArt(
             art,
             Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = artScale; scaleY = artScale }.clip(RoundedCornerShape(28.dp)),
@@ -1959,36 +1962,52 @@ private fun FastScrollHandle(listState: LazyListState, itemCount: Int, modifier:
     }
     val scale by animateFloatAsState(targetValue = if (dragging) 1.3f else 1f, label = "fastScrollScale")
 
+    // Only the thumb itself (below) has a drag gesture attached to it - this
+    // outer Box is just a transparent layout slot used to measure the
+    // available track height, with no gesture/click handler of its own, so
+    // it never steals taps meant for whatever sits underneath it (this was
+    // the exact bug that made song rows stop responding to taps: the drag
+    // gesture used to span the FULL list height, not just the visible rod).
     Box(
         modifier
             .fillMaxHeight()
             .width(28.dp)
             .onSizeChanged { trackHeightPx = it.height.toFloat() }
-            .draggable(
-                orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                    dragProgress = (dragProgress + delta / usable).coerceIn(0f, 1f)
-                    val index = (dragProgress * lastIndex).roundToInt().coerceIn(0, lastIndex)
-                    scope.launch { listState.scrollToItem(index) }
-                },
-                onDragStarted = {
-                    dragging = true
-                    dragProgress = (listState.firstVisibleItemIndex.toFloat() / lastIndex.coerceAtLeast(1)).coerceIn(0f, 1f)
-                },
-                onDragStopped = { dragging = false }
-            )
     ) {
         val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, (progress * usable).roundToInt()) }
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .width(5.dp).height(thumbHeight)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(if (dragging) Teal else Muted.copy(alpha = 0.45f))
-        )
+                // A roomier invisible touch target than the thin visible rod
+                // itself, but still only near the rod's own current position
+                // - not the whole track - so it stays easy to grab without
+                // blocking the rows around it.
+                .size(width = 24.dp, height = thumbHeight)
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta ->
+                        val u = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+                        dragProgress = (dragProgress + delta / u).coerceIn(0f, 1f)
+                        val index = (dragProgress * lastIndex).roundToInt().coerceIn(0, lastIndex)
+                        scope.launch { listState.scrollToItem(index) }
+                    },
+                    onDragStarted = {
+                        dragging = true
+                        dragProgress = (listState.firstVisibleItemIndex.toFloat() / lastIndex.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    },
+                    onDragStopped = { dragging = false }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .width(5.dp).height(thumbHeight)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(if (dragging) Teal else Muted.copy(alpha = 0.45f))
+            )
+        }
     }
 }
 

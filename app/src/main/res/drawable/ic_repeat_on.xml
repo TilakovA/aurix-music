@@ -2,14 +2,14 @@
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="28">
+    android:viewportHeight="24">
     <path
         android:fillColor="#55E5CE"
         android:pathData="M7,7h10v3l4,-4l-4,-4v3H5v6h2V7zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" />
-    <!-- Active-state dot: system notifications ignore this drawable's own
-         color and force their own tint, so the on/off states must read as
-         different SHAPES, not different colors, to be visible at a glance. -->
+    <!-- Same corner-badge fix as ic_shuffle_on: a shape the system's forced
+         single-color tint can't hide, placed fully inside the visible
+         bounds this time instead of past the clipped bottom edge. -->
     <path
         android:fillColor="#55E5CE"
-        android:pathData="M10.5,26 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+        android:pathData="M19.3,4.3 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
 </vector>

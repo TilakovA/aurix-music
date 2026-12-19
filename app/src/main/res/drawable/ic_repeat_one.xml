@@ -2,16 +2,19 @@
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="28">
+    android:viewportHeight="24">
     <path
         android:fillColor="#55E5CE"
         android:pathData="M7,7h10v3l4,-4l-4,-4v3H5v6h2V7zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" />
     <path
         android:fillColor="#55E5CE"
         android:pathData="M12.5,15.5h-1v-4l-1.2,0.37v-0.85L12.38,10.2h0.12z" />
-    <!-- Same active-state dot as repeat-all: shape, not color, is what
-         survives the system's forced notification-icon tint. -->
+    <!-- Same corner badge as ic_repeat_on - "repeat one" is also an active
+         state, and the "1" digit alone sits centered in the loop so it can
+         be hard to notice at the small sizes a notification renders icons
+         at; the corner dot makes "this is active" readable at a glance
+         regardless of mode. -->
     <path
         android:fillColor="#55E5CE"
-        android:pathData="M10.5,26 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+        android:pathData="M19.3,4.3 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
 </vector>
