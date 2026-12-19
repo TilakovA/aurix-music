@@ -869,15 +869,7 @@ private fun NexarApp(
     }
 
     Scaffold(containerColor = Night, bottomBar = {
-        if (audioPermissionGranted) {
-            NavigationBar(containerColor = NavBarBg, contentColor = Muted) {
-                listOf("home" to S.navHome, "library" to S.navLibrary, "favorites" to S.navSaved, "player" to S.navPlayer).forEach { (key, label) ->
-                    NavigationBarItem(selected = page == key, onClick = { page = key },
-                        icon = { Icon(when (key) { "home" -> Icons.Default.Home; "library" -> Icons.Default.Search; "favorites" -> Icons.Default.Favorite; else -> Icons.Default.LibraryMusic }, null) },
-                        label = { Text(label, fontSize = 9.sp) })
-                }
-            }
-        }
+        if (audioPermissionGranted) FloatingNavBar(page = page, onSelect = { page = it })
     }) { padding ->
         // The content fills the whole area above the nav bar (so a screen's
         // own scrolling list can use all of it), and the mini player floats
@@ -1651,6 +1643,51 @@ private fun SwipeableLibraryRow(
                 )
         ) {
             TrackRow(track, favorite, onClick, onFavorite)
+        }
+    }
+}
+
+/**
+ * A floating, fully-rounded pill nav bar (instead of Material3's flush,
+ * rectangular NavigationBar) so the bottom of the screen matches the same
+ * "floating over content" look the mini player already has. The selected
+ * tab gets a Teal→Accent2 gradient capsule - the same two accent colors the
+ * hero card/CTA button already use - so it reads as part of the same visual
+ * language rather than a generic Material tab bar.
+ */
+@Composable
+private fun FloatingNavBar(page: String, onSelect: (String) -> Unit) {
+    val items = listOf(
+        Triple("home", S.navHome, Icons.Default.Home),
+        Triple("library", S.navLibrary, Icons.Default.Search),
+        Triple("favorites", S.navSaved, Icons.Default.Favorite),
+        Triple("player", S.navPlayer, Icons.Default.LibraryMusic)
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(elevation = 12.dp, shape = RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(percent = 50)).background(NavBarBg)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (key, label, icon) ->
+            val selected = page == key
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .then(
+                        if (selected) Modifier.background(Brush.linearGradient(listOf(Teal, Accent2)))
+                        else Modifier
+                    )
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, null, tint = if (selected) Night else Muted, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(label, color = if (selected) Night else Muted, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            }
         }
     }
 }
