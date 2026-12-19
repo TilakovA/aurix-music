@@ -1124,30 +1124,47 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
         // "Recently added" means by date added to the device, not
         // alphabetically — the master `tracks` list stays title-sorted for
         // browsing, so this view is sorted separately just for this section.
+        //
+        // IMPORTANT: this used to be wrapped in `remember(tracks) { ... }`,
+        // keyed on the `tracks` SnapshotStateList itself. Since `tracks` is
+        // the SAME mutable list instance on every recomposition (never a new
+        // List reference), that remember() key never actually changes from
+        // Compose's point of view, so the memo never recalculated — `recent`
+        // silently froze at whatever it was the first time HomeScreen
+        // composed. That's what caused the "jump": the stale `recent` list
+        // kept the OLD item order/positions while the live `tracks.size` and
+        // hero card (which read `tracks` directly, not through that broken
+        // memo) kept updating, so the two fell out of sync and the layout
+        // visibly snapped into place once something finally forced a full
+        // recomposition. Computing it directly (no remember) keeps it
+        // trivially correct and in sync - sorting ~a few thousand items is
+        // microseconds, and this only re-runs when HomeScreen itself
+        // recomposes anyway (i.e. exactly when something it reads changed).
         val recent = tracks.sortedByDescending { it.dateAdded }.take(30)
         LazyColumn(
-    state = listState,
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-    contentPadding = PaddingValues(bottom = 90.dp)
-) {
-    items(
-        items = recent,
-        key = { it.id },
-        contentType = { "track" }
-    ) { track ->
-        Box(Modifier.animateItem()) {
-            TrackRow(
-                track,
-                false,
-                { onPlay(tracks, tracks.indexOf(track)) },
-                {}
-            )
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(bottom = 90.dp)
+        ) {
+            items(
+                items = recent,
+                key = { it.id },
+                contentType = { "track" }
+            ) { track ->
+                // animateItem() smoothly slides/fades existing rows into their
+                // new position (and fades the new row in) instead of the list
+                // hard-snapping into place when a newly-added track changes
+                // the sort order.
+                TrackRow(
+                    track, false,
+                    { onPlay(tracks, tracks.indexOf(track)) }, {},
+                    modifier = Modifier.animateItem()
+                )
+            }
         }
     }
-        }
-            }
 }
-        
+
 private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 
 @Composable
@@ -1576,8 +1593,8 @@ private fun TrackCollection(kicker: String, heading: String, list: List<AudioTra
 }
 
 @Composable
-private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         AlbumArt(track.artworkUri, Modifier.size(50.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(track.title, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(track.artist, color = Muted, fontSize = 12.sp, maxLines = 1) }
