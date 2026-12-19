@@ -1,3 +1,6 @@
+<!-- Repeat ALL: the closed loop, with no extra badge - it no longer needs
+     one, since "off" is now a completely different arrow shape (see
+     ic_repeat_off.xml) rather than the same loop in a muted color. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -6,10 +9,4 @@
     <path
         android:fillColor="#55E5CE"
         android:pathData="M7,7h10v3l4,-4l-4,-4v3H5v6h2V7zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" />
-    <!-- Same corner-badge fix as ic_shuffle_on: a shape the system's forced
-         single-color tint can't hide, placed fully inside the visible
-         bounds this time instead of past the clipped bottom edge. -->
-    <path
-        android:fillColor="#55E5CE"
-        android:pathData="M19.3,4.3 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
 </vector>

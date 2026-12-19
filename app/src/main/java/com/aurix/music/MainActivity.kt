@@ -67,6 +67,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -1839,11 +1840,18 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
                     transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
                     label = "repeatIcon"
                 ) { mode ->
-                    Icon(
-                        if (mode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        null,
-                        tint = if (mode == Player.REPEAT_MODE_OFF) Muted else Teal
-                    )
+                    // Three genuinely different silhouettes (plain arrow /
+                    // loop / loop+"1") instead of one shape in three tints -
+                    // the way Apple Music and most other players show repeat
+                    // state, and the same scheme the notification icons use,
+                    // so both read identically and neither depends on a tint
+                    // color to be told apart.
+                    val icon = when (mode) {
+                        Player.REPEAT_MODE_ONE -> Icons.Default.RepeatOne
+                        Player.REPEAT_MODE_ALL -> Icons.Default.Repeat
+                        else -> Icons.Default.ArrowForward
+                    }
+                    Icon(icon, null, tint = if (mode == Player.REPEAT_MODE_OFF) Muted else Teal)
                 }
             }
         }

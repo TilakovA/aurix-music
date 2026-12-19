@@ -1,3 +1,6 @@
+<!-- Repeat ONE: the same closed loop plus the "1" glyph inside it - already
+     a distinct silhouette from both "off" (arrow) and "all" (plain loop),
+     so no extra badge is needed here either. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -9,12 +12,4 @@
     <path
         android:fillColor="#55E5CE"
         android:pathData="M12.5,15.5h-1v-4l-1.2,0.37v-0.85L12.38,10.2h0.12z" />
-    <!-- Same corner badge as ic_repeat_on - "repeat one" is also an active
-         state, and the "1" digit alone sits centered in the loop so it can
-         be hard to notice at the small sizes a notification renders icons
-         at; the corner dot makes "this is active" readable at a glance
-         regardless of mode. -->
-    <path
-        android:fillColor="#55E5CE"
-        android:pathData="M19.3,4.3 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
 </vector>

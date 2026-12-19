@@ -1,3 +1,8 @@
+<!-- Repeat OFF: a plain forward arrow - a genuinely different silhouette
+     from the loop icons used for "all"/"one" below, the same convention
+     Apple Music and most other players use for this state, so the system
+     notification (which force-tints every action icon to one flat color)
+     can't hide the difference the way a tint-only change would. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -5,5 +10,5 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#91A0BA"
-        android:pathData="M7,7h10v3l4,-4l-4,-4v3H5v6h2V7zM17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" />
+        android:pathData="M4,12h13.17l-4.58,4.59L14,18l7,-7 -7,-7 -1.41,1.41L17.17,10H4v2z" />
 </vector>
