@@ -27,6 +27,10 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.graphicsLayer
@@ -774,6 +778,11 @@ private fun NexarApp(
     var currentArtist by remember { mutableStateOf("") }
     var currentTrackId by remember { mutableStateOf<Long?>(null) }
     var currentArtwork by remember { mutableStateOf<android.net.Uri?>(null) }
+    // The current track's own playable file uri, kept alongside currentArtwork
+    // so AlbumArt can fall back to the song's embedded cover art when
+    // MediaStore's legacy albumart thumbnail (what currentArtwork points at)
+    // doesn't exist for this file.
+    var currentArtworkFallback by remember { mutableStateOf<android.net.Uri?>(null) }
     var currentIndex by remember { mutableIntStateOf(-1) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -828,6 +837,7 @@ private fun NexarApp(
             currentArtist = controller.mediaMetadata.artist?.toString().orEmpty()
             currentTrackId = controller.currentMediaItem?.mediaId?.toLongOrNull()
             currentArtwork = controller.mediaMetadata.artworkUri
+            currentArtworkFallback = controller.currentMediaItem?.localConfiguration?.uri
             currentIndex = controller.currentMediaItemIndex
             position = controller.currentPosition.coerceAtLeast(0L)
             duration = controller.duration.takeIf { it > 0 } ?: 0L
@@ -919,13 +929,13 @@ private fun NexarApp(
                     shakeToSkipEnabled = shakeToSkipEnabled, onShakeToSkipChange = onShakeToSkipChange,
                     onBack = { page = "home" })
                 "queue" -> QueueScreen(
-                    items = queueItems, currentIndex = currentIndex,
+                    items = queueItems, currentIndex = currentIndex, isPlaying = playing,
                     onJumpTo = { i -> controller?.seekTo(i, 0L); controller?.play() },
                     onMove = { from, to -> controller?.moveMediaItem(from, to) },
                     onRemove = { i -> controller?.removeMediaItem(i) },
                     onBack = { page = "player" }
                 )
-                "player" -> PlayerScreen(currentTitle, currentArtist, playing, position, duration, shuffle, repeatMode, currentArtwork,
+                "player" -> PlayerScreen(currentTitle, currentArtist, playing, position, duration, shuffle, repeatMode, currentArtwork, currentArtworkFallback,
                     queueSize = queueItems.size,
                     sleepActive = sleepTimerEndAt != null, sleepRemainingMs = sleepRemainingMs,
                     onPlayPause = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
@@ -946,7 +956,8 @@ private fun NexarApp(
                     currentTitle, currentArtist, playing, currentArtwork,
                     onClick = { page = "player" }, onToggle = { if (controller?.isPlaying == true) controller.pause() else controller?.play() },
                     onNext = { controller?.seekToNextMediaItem() },
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    artFallback = currentArtworkFallback
                 )
             }
         }
@@ -1088,7 +1099,7 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { if (tracks.isNotEmpty()) onPlay(tracks, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night)) { Text(S.playAll) }
                     }
-                    AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp))
+                    AlbumArt(tracks.firstOrNull()?.artworkUri, Modifier.size(92.dp), fallbackAudioUri = tracks.firstOrNull()?.uri)
                 }
                 Spacer(Modifier.height(16.dp))
             } else {
@@ -1160,6 +1171,12 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
 
 private enum class LibraryTab { SONGS, ALBUMS, ARTISTS }
 
+/** One album's summary row for the Library grid: its art (possibly null,
+ *  when nothing in the album has a MediaStore artwork row) plus a
+ *  representative track's own file uri, so AlbumArt can still fall back to
+ *  that track's embedded cover art. */
+private data class AlbumSummary(val name: String, val artist: String, val art: android.net.Uri?, val audioUri: android.net.Uri?)
+
 @Composable
 private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (String) -> Unit, onPlay: (List<AudioTrack>, Int) -> Unit,
                           favorites: List<Long>, onFavorite: (Long) -> Unit, onRescan: () -> Unit,
@@ -1225,20 +1242,23 @@ private fun LibraryScreen(tracks: List<AudioTrack>, query: String, onQuery: (Str
             }
         } else if (tab == LibraryTab.ALBUMS) {
             val albums = filtered.filter { it.album.isNotBlank() }.groupBy { it.album }
-                .map { (name, list) -> Triple(name, list.first().artist, list.firstOrNull { t -> t.artworkUri != null }?.artworkUri ?: list.first().artworkUri) }
-                .sortedBy { it.first }
+                .map { (name, list) ->
+                    val representative = list.firstOrNull { t -> t.artworkUri != null } ?: list.first()
+                    AlbumSummary(name, list.first().artist, representative.artworkUri, representative.uri)
+                }
+                .sortedBy { it.name }
             LazyVerticalGrid(
                 state = albumsGridState,
                 columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(bottom = 90.dp)
             ) {
-                gridItems(albums, key = { it.first }) { (name, artist, art) ->
-                    Column(Modifier.clickable { onOpenAlbum(name) }) {
-                        AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f))
+                gridItems(albums, key = { it.name }) { album ->
+                    Column(Modifier.clickable { onOpenAlbum(album.name) }) {
+                        AlbumArt(album.art, Modifier.fillMaxWidth().aspectRatio(1f), fallbackAudioUri = album.audioUri)
                         Spacer(Modifier.height(6.dp))
-                        Text(name, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
-                        Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+                        Text(album.name, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1, fontSize = 13.sp)
+                        Text(album.artist, color = Muted, fontSize = 11.sp, maxLines = 1)
                     }
                 }
             }
@@ -1493,7 +1513,7 @@ private fun SettingsScreen(
 
 @Composable
 private fun QueueScreen(
-    items: List<MediaItem>, currentIndex: Int,
+    items: List<MediaItem>, currentIndex: Int, isPlaying: Boolean,
     onJumpTo: (Int) -> Unit, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onBack: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -1523,11 +1543,20 @@ private fun QueueScreen(
                         .padding(vertical = 8.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AlbumArt(item.mediaMetadata.artworkUri, Modifier.size(44.dp))
+                    AlbumArt(item.mediaMetadata.artworkUri, Modifier.size(44.dp), fallbackAudioUri = item.localConfiguration?.uri)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.mediaMetadata.title?.toString().orEmpty(), color = if (playingNow) Teal else White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(item.mediaMetadata.artist?.toString().orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1)
+                    }
+                    // Which song is currently playing wasn't obvious at a
+                    // glance before - a small animated equalizer-bar icon
+                    // next to the active row makes it unambiguous, the way
+                    // Spotify/Apple Music mark the now-playing queue item.
+                    if (playingNow) {
+                        Spacer(Modifier.width(6.dp))
+                        NowPlayingEqualizer(animating = isPlaying)
+                        Spacer(Modifier.width(6.dp))
                     }
                     IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, "Move up", tint = if (index > 0) White else Muted.copy(alpha = 0.3f)) }
                     IconButton(onClick = { if (index < items.lastIndex) onMove(index, index + 1) }, enabled = index < items.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, "Move down", tint = if (index < items.lastIndex) White else Muted.copy(alpha = 0.3f)) }
@@ -1588,7 +1617,7 @@ private fun TrackCollection(kicker: String, heading: String, list: List<AudioTra
 @Composable
 private fun TrackRow(track: AudioTrack, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(track.artworkUri, Modifier.size(50.dp))
+        AlbumArt(track.artworkUri, Modifier.size(50.dp), fallbackAudioUri = track.uri)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(track.title, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(track.artist, color = Muted, fontSize = 12.sp, maxLines = 1) }
         Text(formatTime(track.duration), color = Muted, fontSize = 11.sp)
@@ -1664,7 +1693,8 @@ private fun FloatingNavBar(page: String, onSelect: (String) -> Unit) {
         Triple("favorites", S.navSaved, Icons.Default.Favorite),
         Triple("player", S.navPlayer, Icons.Default.LibraryMusic)
     )
-    Row(
+    val selectedIndex = items.indexOfFirst { it.first == page }.coerceAtLeast(0)
+    BoxWithConstraints(
         // navigationBarsPadding() lifts the whole pill above the phone's own
         // system gesture bar/indicator instead of floating on top of (and
         // hiding) it - without this it sat flush with the physical bottom
@@ -1672,33 +1702,49 @@ private fun FloatingNavBar(page: String, onSelect: (String) -> Unit) {
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp)
             .shadow(elevation = 10.dp, shape = RoundedCornerShape(percent = 50))
             .clip(RoundedCornerShape(percent = 50)).background(NavBarBg)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+            .height(58.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        items.forEach { (key, label, icon) ->
-            val selected = page == key
-            Column(
-                Modifier
-                    .clip(RoundedCornerShape(percent = 50))
-                    .then(
-                        if (selected) Modifier.background(Brush.linearGradient(listOf(Teal, Accent2)))
-                        else Modifier
-                    )
-                    .clickable { onSelect(key) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(icon, null, tint = if (selected) Night else Muted, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.height(1.dp))
-                Text(label, color = if (selected) Night else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        // Every tab gets the same fixed-width slot, and a single indicator
+        // slides between slots as the selection changes - instead of each
+        // tab drawing its own content-sized highlight, which is what made
+        // Home's (short label) highlight look like a squashed oval next to
+        // Library's (longer label) rounder one. One shape, same size, always
+        // round, animated into place the way an iOS segmented control does.
+        val slotWidth = maxWidth / items.size
+        val indicatorOffset by animateDpAsState(targetValue = slotWidth * selectedIndex, label = "navIndicator")
+        Box(
+            Modifier
+                .offset(x = indicatorOffset)
+                .width(slotWidth)
+                .fillMaxHeight()
+                .padding(horizontal = 6.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(Brush.linearGradient(listOf(Teal, Accent2)))
+        )
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { (key, label, icon) ->
+                val selected = page == key
+                Column(
+                    Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(percent = 50))
+                        .clickable { onSelect(key) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(icon, null, tint = if (selected) Night else Muted, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.height(1.dp))
+                    Text(label, color = if (selected) Night else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: android.net.Uri?, onClick: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, artFallback: android.net.Uri? = null) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
             .shadow(elevation = 12.dp, shape = RoundedCornerShape(percent = 50))
@@ -1706,7 +1752,7 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: and
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AlbumArt(art, Modifier.size(54.dp).clip(CircleShape)); Spacer(Modifier.width(12.dp))
+        AlbumArt(art, Modifier.size(54.dp).clip(CircleShape), fallbackAudioUri = artFallback); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(title.ifBlank { "Nothing playing" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(artist, color = Muted, fontSize = 12.sp, maxLines = 1) }
         IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Teal, modifier = Modifier.size(28.dp)) }
         IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = White, modifier = Modifier.size(26.dp)) }
@@ -1715,7 +1761,7 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, art: and
 
 @Composable
 private fun PlayerScreen(title: String, artist: String, playing: Boolean, position: Long, duration: Long, shuffle: Boolean, repeatMode: Int,
-                         art: android.net.Uri?, queueSize: Int, sleepActive: Boolean, sleepRemainingMs: Long,
+                         art: android.net.Uri?, artFallback: android.net.Uri?, queueSize: Int, sleepActive: Boolean, sleepRemainingMs: Long,
                          onPlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
                          onShuffle: () -> Unit, onRepeat: () -> Unit, onSeek: (Long) -> Unit,
                          onOpenQueue: () -> Unit, onOpenSleepTimer: () -> Unit) {
@@ -1733,7 +1779,7 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
             IconButton(onClick = onOpenQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue ($queueSize)", tint = Muted) }
         }
         if (sleepActive) Text("${S.sleepIn} ${formatTime(sleepRemainingMs)}", color = Teal, fontSize = 11.sp)
-        Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
+        Spacer(Modifier.height(16.dp)); AlbumArt(art, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)), fallbackAudioUri = artFallback)
         Spacer(Modifier.height(22.dp)); Text(title.ifBlank { S.chooseASong }, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(artist.ifBlank { S.yourLocalMusicLibrary }, color = Muted, fontSize = 13.sp, maxLines = 1)
         Spacer(Modifier.height(18.dp))
@@ -1759,19 +1805,60 @@ private fun PlayerScreen(title: String, artist: String, playing: Boolean, positi
     }
 }
 
+/** A small "now playing" equalizer-bar icon for the Queue screen, so the
+ *  active track doesn't need to be guessed from its (fairly subtle) teal
+ *  title color alone. Three bars each bounce between a short and tall
+ *  height on their own looping, phase-offset animation - [animating] just
+ *  freezes them mid-bounce (rather than hiding the icon) when playback is
+ *  actually paused, so "this is the loaded track" still reads at a glance. */
+@Composable
+private fun NowPlayingEqualizer(animating: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "equalizer")
+    val bars = listOf(420 to 0, 520 to 120, 380 to 60)
+    Row(modifier.height(16.dp).width(18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        bars.forEach { (durationMs, delayMs) ->
+            val height by transition.animateFloat(
+                initialValue = 0.3f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = durationMs, delayMillis = delayMs, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ), label = "bar"
+            )
+            val fraction = if (animating) height else 0.55f
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .fillMaxHeight(fraction)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(Teal)
+            )
+        }
+    }
+}
+
 @Suppress("ProduceStateDoesNotAssignValue") // false positive: value is assigned via withContext's return
 @Composable
-private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier) {
+private fun AlbumArt(uri: android.net.Uri?, modifier: Modifier = Modifier, fallbackAudioUri: android.net.Uri? = null) {
     val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, uri, context) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, uri, fallbackAudioUri, context) {
         value = withContext(Dispatchers.IO) {
             // Decoding some embedded album-art images at full resolution (a
             // few megapixels isn't unusual) could blow past the app's heap
             // and crash with an OutOfMemoryError - decode downsampled to
             // roughly what the UI actually shows instead, and treat any
             // failure (including OOM) as "no artwork" rather than a crash.
-            if (uri == null) null else try {
+            val fromMediaStore = if (uri == null) null else try {
                 decodeSampledBitmap(context, uri, reqSize = 512)
+            } catch (_: Throwable) { null }
+            // The legacy content://media/external/audio/albumart/$id MediaStore
+            // thumbnail used above is frequently empty on modern Android for
+            // files that didn't come in through the system's own media
+            // scanner cache (e.g. songs copied in via Telegram) - when it has
+            // nothing, fall back to reading the cover art embedded directly
+            // in the audio file itself (ID3/MP4 tag), which works regardless
+            // of how the file got onto the device.
+            fromMediaStore ?: if (fallbackAudioUri == null) null else try {
+                decodeEmbeddedArt(context, fallbackAudioUri, reqSize = 512)
             } catch (_: Throwable) { null }
         }
     }
@@ -1795,6 +1882,33 @@ private fun decodeSampledBitmap(context: android.content.Context, uri: android.n
     while (w / 2 >= reqSize && h / 2 >= reqSize) { w /= 2; h /= 2; sampleSize *= 2 }
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
     return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+}
+
+/** Reads the cover art embedded in an audio file's own tag (ID3/MP4) via
+ *  MediaMetadataRetriever, instead of relying on MediaStore's legacy
+ *  albumart cache - the cache is frequently never populated for files that
+ *  arrived through a third-party app rather than the system's own media
+ *  scanner, which is why their artwork was missing everywhere. Downsamples
+ *  the same way decodeSampledBitmap does, to avoid an OutOfMemoryError on a
+ *  large embedded cover. */
+private fun decodeEmbeddedArt(context: android.content.Context, audioUri: android.net.Uri, reqSize: Int): android.graphics.Bitmap? {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, audioUri)
+        val bytes = retriever.embeddedPicture ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sampleSize = 1
+        var w = bounds.outWidth
+        var h = bounds.outHeight
+        while (w / 2 >= reqSize && h / 2 >= reqSize) { w /= 2; h /= 2; sampleSize *= 2 }
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    } catch (_: Throwable) {
+        null
+    } finally {
+        try { retriever.release() } catch (_: Throwable) { }
+    }
 }
 
 
