@@ -1664,10 +1664,14 @@ private fun FloatingNavBar(page: String, onSelect: (String) -> Unit) {
         Triple("player", S.navPlayer, Icons.Default.LibraryMusic)
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
-            .shadow(elevation = 12.dp, shape = RoundedCornerShape(percent = 50))
+        // navigationBarsPadding() lifts the whole pill above the phone's own
+        // system gesture bar/indicator instead of floating on top of (and
+        // hiding) it - without this it sat flush with the physical bottom
+        // edge and covered the system's own nav gesture hint.
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 4.dp)
+            .shadow(elevation = 10.dp, shape = RoundedCornerShape(percent = 50))
             .clip(RoundedCornerShape(percent = 50)).background(NavBarBg)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1681,12 +1685,12 @@ private fun FloatingNavBar(page: String, onSelect: (String) -> Unit) {
                         else Modifier
                     )
                     .clickable { onSelect(key) }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(icon, null, tint = if (selected) Night else Muted, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(label, color = if (selected) Night else Muted, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                Icon(icon, null, tint = if (selected) Night else Muted, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.height(1.dp))
+                Text(label, color = if (selected) Night else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
