@@ -937,7 +937,8 @@ private fun NexarApp(
                     onOpenSleepTimer = { showSleepTimerDialog = true }
                 )
                 else -> HomeScreen(tracks, currentArtwork, ::playTrack, onOpenLibrary = { page = "library" },
-                    favoritesCount = favorites.size, onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
+                    favoritesCount = favorites.size, favorites = favorites, onFavorite = ::toggleFavorite,
+                    onOpenSettings = { page = "settings" }, onThemeModeChange = onThemeModeChange)
                 }
             }
             if (audioPermissionGranted && currentTrackId != null && page != "player" && page != "settings") {
@@ -1041,7 +1042,7 @@ private fun PermissionScreen(onRequestAudioAccess: () -> Unit) {
 
 @Composable
 private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: (List<AudioTrack>, Int) -> Unit,
-                       onOpenLibrary: () -> Unit, favoritesCount: Int,
+                       onOpenLibrary: () -> Unit, favoritesCount: Int, favorites: List<Long>, onFavorite: (Long) -> Unit,
                        onOpenSettings: () -> Unit, onThemeModeChange: (ThemeMode) -> Unit) {
     val isDark = LocalPalette.current.isDark
     val listState = rememberLazyListState()
@@ -1148,8 +1149,8 @@ private fun HomeScreen(tracks: List<AudioTrack>, art: android.net.Uri?, onPlay: 
                 // hard-snapping into place when a newly-added track changes
                 // the sort order.
                 TrackRow(
-                    track, false,
-                    { onPlay(tracks, tracks.indexOf(track)) }, {},
+                    track, track.id in favorites,
+                    { onPlay(tracks, tracks.indexOf(track)) }, { onFavorite(track.id) },
                     modifier = Modifier.animateItem()
                 )
             }
